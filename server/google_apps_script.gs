@@ -40,17 +40,19 @@ const SDR_TABS = [
 ];
 
 /**
- * JALANKAN FUNGSI INI SEKALI DI EDITOR APPS SCRIPT UNTUK MEMBERIKAN IZIN GOOGLE DRIVE:
+ * JALANKAN FUNGSI INI SEKALI DI EDITOR APPS SCRIPT UNTUK MEMBERIKAN IZIN GOOGLE DRIVE (WRITE & CREATE):
  * 1. Di toolbar atas editor Apps Script, pilih fungsi "authorizePermissions".
  * 2. Klik tombol "Run" (Jalankan).
  * 3. Pop-up "Authorization required" akan muncul -> Klik "Review permissions" -> Pilih akun Google Anda.
  * 4. Klik "Advanced" (Lanjutan) -> Klik "Go to ... (unsafe)" -> Klik "Allow" (Izinkan).
- * Selesai! Script sekarang memiliki izin penuh untuk mengunggah file ke Google Drive.
+ * Selesai! Script sekarang memiliki izin penuh (https://www.googleapis.com/auth/drive) untuk membuat file di Google Drive.
  */
 function authorizePermissions() {
-  var root = DriveApp.getRootFolder();
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  Logger.log("Izin Google Drive & Spreadsheet BERHASIL DIAKTIFKAN! Root folder: " + root.getName());
+  // Wajib memanggil createFile agar Google Apps Script meminta izin tulis/buat file penuh (https://www.googleapis.com/auth/drive)
+  var dummy = DriveApp.createFile("atlas_auth_test.txt", "authorization test");
+  dummy.setTrashed(true); // langsung buang ke sampah file dummy ini
+  Logger.log("Izin Google Drive (Full Write & Create) & Spreadsheet BERHASIL DIAKTIFKAN!");
 }
 
 function doPost(e) {
