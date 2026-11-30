@@ -185,6 +185,7 @@ export async function appendBusinessToGoogleSheet(business: Business): Promise<{
   const row = businessToSheetRow(business);
 
   try {
+    const cleanName = (business.name || 'Merchant').trim();
     const response = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
@@ -195,13 +196,12 @@ export async function appendBusinessToGoogleSheet(business: Business): Promise<{
         sdrFullName: business.sdr,
         row: row,
         business: business,
-        idDocName: business.idCardFileName || `${(business.name || 'Merchant').replace(/[^a-zA-Z0-9]/g, '_')}_ID.jpg`,
+        idDocName: business.idCardFileName || `${cleanName}.jpg`,
         idDocBase64: business.idCardBase64,
-        bankProofName: business.bankProofFileName || `${(business.name || 'Merchant').replace(/[^a-zA-Z0-9]/g, '_')}_BankProof.jpg`,
+        bankProofName: business.bankProofFileName || `${cleanName}.jpg`,
         bankProofBase64: business.bankProofBase64,
-        agreementName: business.agreementFile || `${(business.name || 'Merchant').replace(/[^a-zA-Z0-9]/g, '_')}_Agreement.docx`,
+        agreementName: `${cleanName}.docx`,
         agreementBase64: business.agreementBase64,
-        agreements: business.agreements,
       }),
       mode: 'no-cors',
     });
@@ -305,7 +305,7 @@ export async function deleteBusinessFromGoogleSheet(business: Business): Promise
       });
       return {
         success: true,
-        message: `Bisnis “${business.name}” berhasil dihapus dari CRM dan Google Spreadsheet!`,
+        message: `Bisnis “${business.name}” berhasil dihapus.`,
       };
     } catch (err) {
       console.warn('Webhook delete error:', err);
@@ -314,7 +314,7 @@ export async function deleteBusinessFromGoogleSheet(business: Business): Promise
 
   return {
     success: true,
-    message: `Bisnis “${business.name}” berhasil dihapus dari CRM.`,
+    message: `Bisnis “${business.name}” berhasil dihapus.`,
   };
 }
 

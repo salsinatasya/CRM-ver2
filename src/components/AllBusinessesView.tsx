@@ -480,7 +480,7 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
                             {onDeleteBusiness && (
                               <button
                                 onClick={() => {
-                                  if (confirm(`Hapus ${biz.name}? Data bisnis ini juga akan dihapus dari Google Spreadsheet.`)) {
+                                  if (confirm(`Apakah Anda yakin ingin menghapus bisnis “${biz.name}”?`)) {
                                     onDeleteBusiness(biz.id);
                                   }
                                   setActiveMenuId(null);

@@ -180,12 +180,12 @@ export function App() {
     setEditingBusiness(null);
     setCurrentNav('all-businesses');
 
-    // Notify backend to save and append to Google Sheets in background
+    // Notify backend to save locally in CRM database
     try {
       await fetch('/api/businesses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(businessToSave),
+        body: JSON.stringify({ ...businessToSave, skipSheetAppend: true }),
       });
     } catch (e) {
       console.warn('Backend sync error:', e);
@@ -219,12 +219,12 @@ export function App() {
     persistBusinesses(updated);
 
     if (target) {
-      setAgreementToast(`Menghapus “${target.name}” dari CRM dan Google Spreadsheet...`);
+      setAgreementToast(`Menghapus “${target.name}”...`);
       try {
         const res = await deleteBusinessFromGoogleSheet(target);
         setAgreementToast(res.message);
       } catch (e) {
-        setAgreementToast(`Bisnis “${target.name}” berhasil dihapus dari CRM.`);
+        setAgreementToast(`Bisnis “${target.name}” berhasil dihapus.`);
       }
       setTimeout(() => setAgreementToast(null), 4000);
     }

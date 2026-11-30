@@ -122,58 +122,15 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
 
     setIsUploading((prev) => ({ ...prev, [key]: true }));
 
-    // Persist uploaded file to backend & forward to Google Drive
+    // Baca file sebagai Base64 untuk disimpan dan diupload saat klik "Save Business"
     const reader = new FileReader();
-    reader.onload = async () => {
+    reader.onload = () => {
       const base64Data = reader.result as string;
       setFileBase64((prev) => ({ ...prev, [key]: base64Data }));
-
-      // 1. Upload to backend (saves to uploads/ and forwards to Drive)
-      try {
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            filename: file.name,
-            base64Data,
-            mimeType: file.type,
-            businessName: formData.name || 'Merchant',
-            category: key === 'idDoc' ? 'idCard' : 'bankProof',
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.filename) {
-            setUploadedFiles((prev) => ({
-              ...prev,
-              [key]: data.filename,
-            }));
-          }
-          if (data.driveUrl) {
-            setDriveLinks((prev) => ({
-              ...prev,
-              [key]: data.driveUrl,
-            }));
-          }
-        }
-      } catch (e) {
-        console.log('Upload to backend failed:', e);
-      }
-
-      // 2. Direct browser upload to Google Drive Webhook
-      try {
-        await uploadFileDirectlyToDrive(
-          file.name,
-          base64Data,
-          file.type,
-          key === 'idDoc' ? 'idCard' : 'bankProof',
-          `${formData.name || 'Merchant'}_${key === 'idDoc' ? 'ID' : 'BankProof'}`
-        );
-      } catch (e) {
-        console.log('Direct Drive webhook upload failed:', e);
-      } finally {
-        setIsUploading((prev) => ({ ...prev, [key]: false }));
-      }
+      setIsUploading((prev) => ({ ...prev, [key]: false }));
+    };
+    reader.onerror = () => {
+      setIsUploading((prev) => ({ ...prev, [key]: false }));
     };
     reader.readAsDataURL(file);
   };
@@ -1046,14 +1003,6 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
                       >
                         Pilih file lain
                       </button>
-                      <a
-                        href={driveLinks.bankProof || GOOGLE_DRIVE_FOLDER_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-emerald-700 hover:text-emerald-800 hover:underline font-semibold flex items-center gap-1"
-                      >
-                        Buka di Google Drive ↗
-                      </a>
                     </div>
                   </div>
                 </div>
@@ -1284,14 +1233,6 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
                       >
                         Pilih file lain
                       </button>
-                      <a
-                        href={driveLinks.idDoc || GOOGLE_DRIVE_FOLDER_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[11px] text-emerald-700 hover:text-emerald-800 hover:underline font-semibold flex items-center gap-1"
-                      >
-                        Buka di Google Drive ↗
-                      </a>
                     </div>
                   </div>
                 </div>

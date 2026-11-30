@@ -108,52 +108,34 @@ function doPost(e) {
       var agreementDriveUrl = "";
       var bizName = (data.business && data.business.name) ? data.business.name : (data.businessName || "Business");
 
-      // 1. Upload KTP / SIM / Pasport ke FOLDER_ID_CARDS (17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F)
+      // 1. Upload KTP / SIM / Pasport ke FOLDER_ID_CARDS: CUKUP NAMA BISNIS ([Nama Bisnis].[ext]) & 1 FILE
       if (data.idDocBase64) {
         var idRes = saveFileToFolder(FOLDER_ID_CARDS, {
-          filename: data.idDocName || "KTP_ID.jpg",
+          filename: data.idDocName || "KTP.jpg",
           base64Data: data.idDocBase64,
-          mimeType: data.idDocMimeType || "image/jpeg",
-          prefix: bizName + "_ID"
-        });
+          mimeType: data.idDocMimeType || "image/jpeg"
+        }, bizName, ".jpg");
         if (idRes.success) idCardDriveUrl = idRes.fileUrl;
       }
 
-      // 2. Upload Bukti Rekening ke FOLDER_BANK_PROOFS (1joeN7KNegME_zUDRS1aLYgiKL88X5BiE)
+      // 2. Upload Bukti Rekening ke FOLDER_BANK_PROOFS: CUKUP NAMA BISNIS ([Nama Bisnis].[ext]) & 1 FILE
       if (data.bankProofBase64) {
         var bankRes = saveFileToFolder(FOLDER_BANK_PROOFS, {
-          filename: data.bankProofName || "Bank_Proof.jpg",
+          filename: data.bankProofName || "BankProof.jpg",
           base64Data: data.bankProofBase64,
-          mimeType: data.bankProofMimeType || "image/jpeg",
-          prefix: bizName + "_BankProof"
-        });
+          mimeType: data.bankProofMimeType || "image/jpeg"
+        }, bizName, ".jpg");
         if (bankRes.success) bankProofDriveUrl = bankRes.fileUrl;
       }
 
-      // 3. Upload Agreement ke FOLDER_AGREEMENTS (1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo)
+      // 3. Upload Agreement ke FOLDER_AGREEMENTS: CUKUP NAMA BISNIS ([Nama Bisnis].docx) & 1 FILE
       if (data.agreementBase64) {
         var agrRes = saveFileToFolder(FOLDER_AGREEMENTS, {
-          filename: data.agreementName || "Agreement.docx",
+          filename: bizName + ".docx",
           base64Data: data.agreementBase64,
-          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          prefix: bizName + "_Agreement"
-        });
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }, bizName, ".docx");
         if (agrRes.success) agreementDriveUrl = agrRes.fileUrl;
-      }
-
-      // 3b. Upload jika ada multiple agreements (misal Mono & Multicam)
-      if (data.agreements && Array.isArray(data.agreements)) {
-        for (var a = 0; a < data.agreements.length; a++) {
-          var item = data.agreements[a];
-          if (item && item.base64 && item.filename !== data.agreementName) {
-            saveFileToFolder(FOLDER_AGREEMENTS, {
-              filename: item.filename || ("Agreement_" + (a + 1) + ".docx"),
-              base64Data: item.base64,
-              mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-              prefix: bizName + "_Agreement"
-            });
-          }
-        }
       }
 
       // Perbarui kolom link di row jika ada URL file baru
@@ -162,23 +144,23 @@ function doPost(e) {
         row[17] = idCardDriveUrl; // Kolom ke-18: ID Card Link
       }
 
-      // Tambahkan ke sheet SDR yang tepat (tidak akan pernah membuat sheet baru)
+      // Simpan atau update ke sheet SDR yang tepat (HANYA 1 ROW PER BISNIS)
       var targetTab = data.targetTab || data.sdr || "Ariel Atilla";
-      var appendResult = appendRowToSheet(targetTab, row);
+      var saveResult = saveOrUpdateRowInSheet(targetTab, row);
 
       return responseJson({
         success: true,
-        message: "Business and files saved successfully into tab [" + appendResult.tab + "]",
+        message: "Business and files saved successfully into tab [" + saveResult.tab + "]",
         idCardDriveUrl: idCardDriveUrl,
         bankProofDriveUrl: bankProofDriveUrl,
         agreementDriveUrl: agreementDriveUrl,
-        appendResult: appendResult
+        saveResult: saveResult
       });
     }
 
-    // ACTION 5: APPEND ROW BIASA
+    // ACTION 5: APPEND / UPDATE ROW BIASA
     if (data.row && (data.targetTab || data.sdr)) {
-      var res = appendRowToSheet(data.targetTab || data.sdr, data.row);
+      var res = saveOrUpdateRowInSheet(data.targetTab || data.sdr, data.row);
       return responseJson(res);
     }
 
@@ -190,9 +172,30 @@ function doPost(e) {
 }
 
 /**
- * Menyimpan file Base64 ke folder Google Drive spesifik
+ * Mendapatkan ekstensi file yang bersih (misal: .jpg, .png, .pdf, .docx)
  */
-function saveFileToFolder(folderId, fileData) {
+function getCleanExtension(filename, defaultExt) {
+  if (!filename) return defaultExt || ".jpg";
+  var clean = String(filename).trim();
+  if (clean.indexOf(" ") !== -1) {
+    clean = clean.split(" ")[0];
+  }
+  var idx = clean.lastIndexOf(".");
+  if (idx !== -1 && idx < clean.length - 1) {
+    var ext = clean.substring(idx).toLowerCase();
+    if (ext === ".jpg" || ext === ".jpeg" || ext === ".png" || ext === ".webp" || ext === ".pdf" || ext === ".docx") {
+      return ext;
+    }
+  }
+  return defaultExt || ".jpg";
+}
+
+/**
+ * Menyimpan file Base64 ke folder Google Drive spesifik:
+ * - Format nama file: CUKUP NAMA BISNIS ([Nama Bisnis].[ext])
+ * - Per bisnis HANYA 1 FILE: menghapus file lama jika sudah ada
+ */
+function saveFileToFolder(folderId, fileData, bizName, defaultExt) {
   try {
     if (!folderId) {
       return { success: false, error: "Target folder ID is missing" };
@@ -204,19 +207,35 @@ function saveFileToFolder(folderId, fileData) {
     }
     var decoded = Utilities.base64Decode(base64String);
 
-    var prefix = fileData.prefix ? (fileData.prefix + "_") : "";
-    var finalFilename = prefix + (fileData.filename || "document");
+    var cleanBizName = String(bizName || fileData.businessName || fileData.prefix || "Business").trim();
+    var ext = getCleanExtension(fileData.filename, defaultExt || ".jpg");
+    var finalFilename = cleanBizName + ext;
     var mimeType = fileData.mimeType || "application/octet-stream";
 
+    // 1. Hapus file lama untuk bisnis ini di folder agar HANYA ADA 1 FILE PER BISNIS
+    try {
+      var existingFiles = folder.getFiles();
+      var targetLower = cleanBizName.toLowerCase();
+      while (existingFiles.hasNext()) {
+        var exFile = existingFiles.next();
+        var exName = exFile.getName().toLowerCase();
+        if (exName === finalFilename.toLowerCase() || 
+            exName.indexOf(targetLower + ".") === 0 || 
+            exName.indexOf(targetLower + "_") === 0 ||
+            exName === targetLower) {
+          exFile.setTrashed(true);
+        }
+      }
+    } catch (cleanErr) {}
+
+    // 2. Buat 1 file baru dengan nama: [Nama Bisnis].[ext]
     var blob = Utilities.newBlob(decoded, mimeType, finalFilename);
     var file = folder.createFile(blob);
 
     // Atur izin agar file dapat diakses siapa saja yang memiliki link (jika diizinkan organisasi)
     try {
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    } catch (shareErr) {
-      // Abaikan jika kebijakan domain melarang public sharing
-    }
+    } catch (shareErr) {}
 
     return {
       success: true,
@@ -301,24 +320,71 @@ function cleanUpAccidentalSheets(ss) {
 }
 
 /**
- * Menambahkan row ke Google Spreadsheet pada tab SDR yang tepat
- * (DILINDUNGI: tidak akan pernah membuat sheet baru)
+ * Menyimpan atau memperbarui data bisnis di sheet SDR:
+ * Menjamin HANYA 1 BARIS PER BISNIS (jika sudah ada, UPDATE barisnya dan hapus baris duplikat)
  */
-function appendRowToSheet(tabName, rowData) {
+function saveOrUpdateRowInSheet(tabName, rowData) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    
-    // Bersihkan sheet duplikat jika ada
     cleanUpAccidentalSheets(ss);
 
-    // Dapatkan sheet resmi yang sesuai
     var sheet = findSheetForSdr(ss, tabName);
+    var bizName = String(rowData[0] || '').trim().toLowerCase();
 
-    sheet.appendRow(rowData);
-    return { success: true, tab: sheet.getName(), rowAppended: rowData };
+    if (!bizName) {
+      sheet.appendRow(rowData);
+      return { success: true, tab: sheet.getName(), action: "appended" };
+    }
+
+    var data = sheet.getDataRange().getValues();
+    var foundRowIndex = -1;
+    var duplicateRowIndices = [];
+
+    // Cari apakah bisnis sudah ada di sheet (abaikan header baris index 0)
+    for (var r = 1; r < data.length; r++) {
+      var currentName = String(data[r][0] || '').trim().toLowerCase();
+      if (currentName === bizName) {
+        if (foundRowIndex === -1) {
+          foundRowIndex = r + 1; // 1-based index di Google Sheets
+        } else {
+          duplicateRowIndices.push(r + 1);
+        }
+      }
+    }
+
+    // Jika ada baris duplikat sebelumnya, hapus dari bawah ke atas agar HANYA 1 BARIS
+    for (var d = duplicateRowIndices.length - 1; d >= 0; d--) {
+      sheet.deleteRow(duplicateRowIndices[d]);
+    }
+
+    if (foundRowIndex !== -1) {
+      // Update baris yang sudah ada (TIDAK MENAMBAH BARIS BARU)
+      sheet.getRange(foundRowIndex, 1, 1, rowData.length).setValues([rowData]);
+      return {
+        success: true,
+        tab: sheet.getName(),
+        action: "updated",
+        rowNumber: foundRowIndex,
+        message: "Baris bisnis '" + rowData[0] + "' berhasil diperbarui (tetap 1 baris)"
+      };
+    } else {
+      // Bisnis baru: tambahkan 1 baris
+      sheet.appendRow(rowData);
+      return {
+        success: true,
+        tab: sheet.getName(),
+        action: "appended",
+        rowNumber: sheet.getLastRow(),
+        message: "1 baris baru untuk bisnis '" + rowData[0] + "' berhasil ditambahkan"
+      };
+    }
   } catch (e) {
-    return { success: false, error: "Failed to append to sheet: " + e.toString() };
+    return { success: false, error: "Gagal menyimpan ke sheet: " + e.toString() };
   }
+}
+
+function appendRowToSheet(tabName, rowData) {
+  return saveOrUpdateRowInSheet(tabName, rowData);
 }
 
 /**
