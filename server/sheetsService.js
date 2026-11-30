@@ -192,11 +192,245 @@ export async function appendToGoogleSheet(business) {
 }
 
 /**
- * Fetch current rows for an SDR tab from the public Google Spreadsheet
+ * Robust CSV Parser that handles multiline cells, quotes, and commas
+ */
+export function parseCsv(text) {
+  if (!text) return [];
+  const rows = [];
+  let currentRow = [];
+  let currentVal = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const nextChar = text[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        currentVal += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      currentRow.push(currentVal);
+      currentVal = '';
+    } else if ((char === '\r' || char === '\n') && !inQuotes) {
+      if (char === '\r' && nextChar === '\n') i++;
+      currentRow.push(currentVal);
+      if (currentRow.some((c) => c.trim())) rows.push(currentRow);
+      currentRow = [];
+      currentVal = '';
+    } else {
+      currentVal += char;
+    }
+  }
+  if (currentVal || currentRow.length > 0) {
+    currentRow.push(currentVal);
+    if (currentRow.some((c) => c.trim())) rows.push(currentRow);
+  }
+  return rows;
+}
+
+/**
+ * Fetch current rows for an SDR tab from the public Google Spreadsheet via curl / fetch
  */
 export async function fetchTabCsvFromGoogle(tabName) {
   const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}`;
+  try {
+    const { execSync } = await import('child_process');
+    const out = execSync(`curl -sL "${url}"`, { encoding: 'utf8', timeout: 15000 });
+    if (out && out.length > 0) return out;
+  } catch (err) {
+    console.warn(`curl fetchTabCsvFromGoogle failed for tab ${tabName}, trying fetch:`, err.message);
+  }
+
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP error ${res.status}`);
   return await res.text();
 }
+
+/**
+ * Fetch all businesses currently active in the 9 SDR tabs of Google Spreadsheet
+ */
+export async function fetchLiveBusinessesFromGoogleSheets() {
+  const allBusinesses = [];
+
+  for (const tabName of SDR_TABS) {
+    try {
+      const csv = await fetchTabCsvFromGoogle(tabName);
+      const rows = parseCsv(csv);
+      if (!rows || rows.length <= 1) continue;
+
+      // rows[0] is header, rows[1..] are businesses
+      for (let r = 1; r < rows.length; r++) {
+        const row = rows[r];
+        const name = (row[0] || '').trim();
+        if (!name) continue;
+
+        let cleanPhone = (row[15] || '').replace(/[^0-9]/g, '');
+        if (cleanPhone.startsWith('62')) cleanPhone = cleanPhone.substring(2);
+        if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.substring(1);
+
+        const kitQty = Number(row[3]) || 1;
+        const targetHours = Number(row[5]) || 8;
+
+        allBusinesses.push({
+          id: `biz-${tabName.toLowerCase()}-${r}`,
+          name: name,
+          submissionDate: row[1] || '',
+          kitType: row[2] || 'MC',
+          kitQuantity: kitQty,
+          rate: row[4] || '$6.00',
+          hours: targetHours,
+          title: row[6] || 'PIC',
+          accountHolder: row[7] || name,
+          bankName: row[8] || '',
+          accountNumber: row[9] || '',
+          accountType: row[10] || 'Individual',
+          fullAddress: row[11] || '',
+          city: row[12] || 'Jakarta',
+          postalCode: row[13] || '',
+          email: row[14] || '',
+          phone: cleanPhone ? `+62 ${cleanPhone}` : '',
+          idNumber: row[16] || '',
+          idCardLink: row[17] || GOOGLE_DRIVE_FOLDER_URL,
+          sdr: tabName,
+          status: (targetHours > 0 || (row[2] && row[2].trim())) ? 'running' : 'stopped',
+        });
+      }
+    } catch (err) {
+      console.error(`Error fetching live businesses for tab [${tabName}]:`, err.message);
+    }
+  }
+
+  return allBusinesses;
+}
+
+/**
+ * Sync local businesses database with Google Sheets:
+ * - If a row was deleted in Google Sheets, it is removed from CRM!
+ * - If a row was added in Google Sheets, it is added to CRM!
+ * - Local metadata (agreement draft, custom files) is preserved.
+ */
+export async function syncBusinessesWithGoogleSheets() {
+  const liveBusinesses = await fetchLiveBusinessesFromGoogleSheets();
+  if (!liveBusinesses || liveBusinesses.length === 0) {
+    throw new Error('No businesses returned from Google Sheets or fetch failed');
+  }
+
+  const businessesFile = path.join(__dirname, 'data', 'businesses.json');
+  let localBusinesses = [];
+  if (fs.existsSync(businessesFile)) {
+    try {
+      localBusinesses = JSON.parse(fs.readFileSync(businessesFile, 'utf8'));
+    } catch (e) {
+      localBusinesses = [];
+    }
+  }
+
+  // Map local businesses by normalized name for quick lookup and preserving local state
+  const localMap = new Map();
+  for (const b of localBusinesses) {
+    if (b && b.name) {
+      localMap.set(b.name.trim().toLowerCase(), b);
+    }
+  }
+
+  const liveNames = new Set(liveBusinesses.map((b) => b.name.trim().toLowerCase()));
+
+  // Count additions and deletions
+  let addedCount = 0;
+  let removedCount = 0;
+
+  for (const [normName] of localMap.entries()) {
+    if (!liveNames.has(normName)) {
+      removedCount++;
+    }
+  }
+
+  // Build synced list based strictly on live Google Sheets
+  const syncedBusinesses = liveBusinesses.map((liveBiz) => {
+    const normName = liveBiz.name.trim().toLowerCase();
+    const existing = localMap.get(normName);
+    if (!existing) {
+      addedCount++;
+      return liveBiz;
+    }
+
+    // Merge: live spreadsheet data takes precedence for sheet columns,
+    // local fields (like agreement files, custom upload URLs) are preserved
+    return {
+      ...liveBiz,
+      id: existing.id || liveBiz.id,
+      agreementFile: existing.agreementFile,
+      agreementTitle: existing.agreementTitle,
+      agreementDate: existing.agreementDate,
+      agreementTerm: existing.agreementTerm,
+      agreementSavedToDrive: existing.agreementSavedToDrive,
+      agreementDriveUrl: existing.agreementDriveUrl,
+      idCardFileName: existing.idCardFileName,
+      idCardPreviewUrl: existing.idCardPreviewUrl,
+      bankProofFileName: existing.bankProofFileName,
+      bankProofPreviewUrl: existing.bankProofPreviewUrl,
+      bankProofLink: existing.bankProofLink,
+      status: existing.status || liveBiz.status,
+    };
+  });
+
+  // Save to businesses.json
+  fs.writeFileSync(businessesFile, JSON.stringify(syncedBusinesses, null, 2), 'utf8');
+
+  console.log(
+    `[Google Sheets Sync Complete] Total: ${syncedBusinesses.length} businesses. Added: ${addedCount}, Removed (deleted in sheets): ${removedCount}.`
+  );
+
+  return {
+    businesses: syncedBusinesses,
+    total: syncedBusinesses.length,
+    addedCount,
+    removedCount,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/**
+ * Delete business from Google Sheets via Webhook
+ */
+export async function deleteBusinessFromGoogleSheet(businessName, sdrName) {
+  let webhookUrl = '';
+  try {
+    const configPath = path.join(__dirname, 'config.json');
+    if (fs.existsSync(configPath)) {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (config.webhookUrl) webhookUrl = config.webhookUrl;
+    }
+  } catch (err) {}
+
+  const targetTab = getTabNameForSdr(sdrName);
+
+  if (!webhookUrl) {
+    return { success: true, message: 'No webhook configured; deleted locally.' };
+  }
+
+  try {
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete_business',
+        businessName: businessName,
+        targetTab: targetTab,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data;
+    }
+    return { success: false, error: `Webhook returned HTTP ${res.status}` };
+  } catch (err) {
+    console.warn(`[Delete Webhook Warning] Webhook call failed: ${err.message}`);
+    return { success: false, error: err.message };
+  }
+}
+

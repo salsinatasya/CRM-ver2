@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Plus, Search, Edit3, FilePlus, MoreHorizontal, Eye, Trash2, FileCheck, SlidersHorizontal, ChevronDown } from 'lucide-react';
+import { Plus, Search, Edit3, FilePlus, MoreHorizontal, Eye, Trash2, FileCheck, SlidersHorizontal, ChevronDown, RefreshCw } from 'lucide-react';
 import { Business } from '../types';
 import { InteractiveDropdown } from './InteractiveDropdown';
 
@@ -10,6 +10,9 @@ interface AllBusinessesViewProps {
   onDeleteBusiness?: (id: string) => void;
   onViewBusiness?: (business: Business) => void;
   onOpenAgreementDraft?: (business: Business) => void;
+  onSyncSheets?: () => void;
+  isSyncing?: boolean;
+  lastSyncTime?: string;
 }
 
 export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
@@ -19,6 +22,9 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
   onDeleteBusiness,
   onViewBusiness,
   onOpenAgreementDraft,
+  onSyncSheets,
+  isSyncing = false,
+  lastSyncTime,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -256,6 +262,21 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* Sync with Google Sheets Button */}
+          {onSyncSheets && (
+            <button
+              type="button"
+              onClick={onSyncSheets}
+              disabled={isSyncing}
+              title={lastSyncTime ? `Terakhir sinkron: ${lastSyncTime}. Klik untuk refresh/sinkronisasi dengan Google Sheets.` : "Sinkronisasi dua arah dengan Google Sheets"}
+              className="bg-white border border-[#e5e7eb] hover:border-[#904bbb] hover:bg-[#faf6fd] text-[#2f173f] hover:text-[#904bbb] active:scale-[0.98] transition-all font-semibold text-[12px] sm:text-[13px] px-[14px] sm:px-[18px] h-[44px] sm:h-[48px] rounded-[99px] flex items-center gap-[6px] sm:gap-[8px] shrink-0 cursor-pointer select-none disabled:opacity-60"
+            >
+              <RefreshCw className={`size-[15px] sm:size-[16px] shrink-0 text-[#904bbb] ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline">{isSyncing ? 'Syncing...' : 'Sync Sheets'}</span>
+              <span className="md:hidden">{isSyncing ? '...' : 'Sync'}</span>
+            </button>
+          )}
         </div>
 
         {/* Active Filter Badges */}
@@ -399,7 +420,7 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
                         <Edit3 className="size-[15px]" />
                       </button>
                       <button
-                        title={biz.agreementSavedToDrive || biz.agreementFile ? "View Agreement Draft" : "Auto Generate Draft Agreement"}
+                        title={biz.agreementSavedToDrive || biz.agreementFile ? "View Agreement Draft" : "Draft Agreement"}
                         onClick={() => onOpenAgreementDraft?.(biz)}
                         className="text-[#51425b] hover:text-[#904bbb] hover:bg-[#ebdff5] rounded-lg p-1.5 transition-all cursor-pointer relative"
                       >
@@ -444,7 +465,7 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
                               className="flex items-center gap-2 px-3.5 py-2 text-xs text-[#2f173f] hover:bg-[#f7f1ff] font-medium text-left cursor-pointer transition-colors"
                             >
                               <FilePlus className="size-3.5 text-[#82718c]" />
-                              {biz.agreementSavedToDrive || biz.agreementFile ? 'View Agreement Draft' : 'Auto Generate Agreement'}
+                              {biz.agreementSavedToDrive || biz.agreementFile ? 'View Agreement Draft' : 'Draft Agreement'}
                             </button>
                             <button
                               onClick={() => {
@@ -459,7 +480,7 @@ export const AllBusinessesView: React.FC<AllBusinessesViewProps> = ({
                             {onDeleteBusiness && (
                               <button
                                 onClick={() => {
-                                  if (confirm(`Delete ${biz.name}?`)) {
+                                  if (confirm(`Hapus ${biz.name}? Data bisnis ini juga akan dihapus dari Google Spreadsheet.`)) {
                                     onDeleteBusiness(biz.id);
                                   }
                                   setActiveMenuId(null);

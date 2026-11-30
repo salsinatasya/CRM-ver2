@@ -4,6 +4,7 @@ import { Business, SDR } from '../types';
 import { BANK_LIST } from '../data/mockData';
 import { GOOGLE_DRIVE_FOLDER_URL } from '../data/sheetsData';
 import { InteractiveDropdown } from './InteractiveDropdown';
+import { uploadFileDirectlyToDrive } from '../services/sheetService';
 
 interface AddBusinessViewProps {
   sdrs: SDR[];
@@ -81,6 +82,10 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     bankProof: initialData?.bankProofPreviewUrl || '',
     idDoc: initialData?.idCardPreviewUrl || '',
   });
+  const [fileBase64, setFileBase64] = useState<{ [key: string]: string }>({
+    bankProof: initialData?.bankProofBase64 || '',
+    idDoc: initialData?.idCardBase64 || '',
+  });
   const [driveLinks, setDriveLinks] = useState<{ [key: string]: string }>({
     bankProof: initialData?.bankProofLink || '',
     idDoc: initialData?.idCardLink || '',
@@ -121,6 +126,9 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     const reader = new FileReader();
     reader.onload = async () => {
       const base64Data = reader.result as string;
+      setFileBase64((prev) => ({ ...prev, [key]: base64Data }));
+
+      // 1. Upload to backend (saves to uploads/ and forwards to Drive)
       try {
         const res = await fetch('/api/upload', {
           method: 'POST',
@@ -148,7 +156,19 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
           }
         }
       } catch (e) {
-        console.log('Upload to backend / Drive failed:', e);
+        console.log('Upload to backend failed:', e);
+      }
+
+      // 2. Direct browser upload to Google Drive Webhook
+      try {
+        await uploadFileDirectlyToDrive(
+          file.name,
+          base64Data,
+          file.type,
+          `${formData.name || 'Merchant'}_${key === 'idDoc' ? 'KTP' : 'BankProof'}`
+        );
+      } catch (e) {
+        console.log('Direct Drive webhook upload failed:', e);
       } finally {
         setIsUploading((prev) => ({ ...prev, [key]: false }));
       }
@@ -160,6 +180,7 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     e.stopPropagation();
     setUploadedFiles((prev) => ({ ...prev, [key]: '' }));
     setFilePreviews((prev) => ({ ...prev, [key]: '' }));
+    setFileBase64((prev) => ({ ...prev, [key]: '' }));
     setDriveLinks((prev) => ({ ...prev, [key]: '' }));
     if (key === 'bankProof' && bankProofInputRef.current) bankProofInputRef.current.value = '';
     if (key === 'idDoc' && idDocInputRef.current) idDocInputRef.current.value = '';
@@ -403,8 +424,10 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
       idCardLink: driveLinks.idDoc || initialData?.idCardLink || GOOGLE_DRIVE_FOLDER_URL,
       idCardFileName: uploadedFiles.idDoc || undefined,
       idCardPreviewUrl: filePreviews.idDoc || undefined,
+      idCardBase64: fileBase64.idDoc || undefined,
       bankProofFileName: uploadedFiles.bankProof || undefined,
       bankProofPreviewUrl: filePreviews.bankProof || undefined,
+      bankProofBase64: fileBase64.bankProof || undefined,
       bankProofLink: driveLinks.bankProof || undefined,
       npwp: formData.npwp,
     };
@@ -967,8 +990,8 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
                 value={formData.accountType}
                 onChange={(val) => setFormData({ ...formData, accountType: val as 'Individual' | 'Business' })}
                 options={[
-                  { value: 'Individual', label: 'Individual', sublabel: 'Rekening Perorangan' },
-                  { value: 'Business', label: 'Business', sublabel: 'Rekening Perusahaan / Usaha' },
+                  { value: 'Individual', label: 'Individual' },
+                  { value: 'Business', label: 'Business' },
                 ]}
                 placeholder="Pilih tipe rekening"
               />

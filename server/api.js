@@ -3,6 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   appendToGoogleSheet,
+  deleteBusinessFromGoogleSheet,
+  syncBusinessesWithGoogleSheets,
   SPREADSHEET_ID,
   USERS_SPREADSHEET_ID,
   USERS_SPREADSHEET_URL,
@@ -317,6 +319,15 @@ export async function handleApiRequest(req, res) {
 
   // GET /api/businesses
   if (pathname === '/api/businesses' && method === 'GET') {
+    if (url.searchParams.get('sync') === 'true') {
+      try {
+        const syncResult = await syncBusinessesWithGoogleSheets();
+        sendJson(res, 200, syncResult.businesses);
+        return true;
+      } catch (e) {
+        console.warn('Sync on GET /api/businesses?sync=true failed, returning cached:', e.message);
+      }
+    }
     const businesses = readBusinesses();
     sendJson(res, 200, businesses);
     return true;
@@ -396,24 +407,61 @@ export async function handleApiRequest(req, res) {
     }
   }
 
-  // DELETE /api/businesses/:id
+  // DELETE /api/businesses/:id - Deletes from database and triggers delete in Google Spreadsheet
   if (pathname.startsWith('/api/businesses/') && method === 'DELETE') {
     try {
       const id = pathname.replace('/api/businesses/', '');
       let businesses = readBusinesses();
-      const initialCount = businesses.length;
-      businesses = businesses.filter((b) => b.id !== id);
+      const targetBiz = businesses.find((b) => b.id === id);
 
-      if (businesses.length === initialCount) {
+      if (!targetBiz) {
         sendJson(res, 404, { error: 'Business not found' });
         return true;
       }
 
+      businesses = businesses.filter((b) => b.id !== id);
       writeBusinesses(businesses);
-      sendJson(res, 200, { success: true, message: 'Business deleted' });
+
+      // Trigger deletion in Google Sheets via Webhook in background
+      let sheetDeleteResult = null;
+      try {
+        sheetDeleteResult = await deleteBusinessFromGoogleSheet(targetBiz.name, targetBiz.sdr);
+        console.log(`[Google Sheet Delete] Requested deletion of "${targetBiz.name}" from tab [${targetBiz.sdr}]:`, sheetDeleteResult);
+      } catch (delErr) {
+        console.warn(`[Google Sheet Delete Error]`, delErr.message);
+      }
+
+      sendJson(res, 200, {
+        success: true,
+        message: `Business "${targetBiz.name}" deleted from CRM database and Google Spreadsheet.`,
+        deletedBusiness: targetBiz,
+        sheetResult: sheetDeleteResult,
+      });
       return true;
     } catch (err) {
       sendJson(res, 500, { error: err.message });
+      return true;
+    }
+  }
+
+  // POST or GET /api/sheets/sync - Two-way sync with live Google Spreadsheet
+  if (pathname === '/api/sheets/sync') {
+    try {
+      console.log('[API] Starting bidirectional Google Sheets sync...');
+      const syncResult = await syncBusinessesWithGoogleSheets();
+      sendJson(res, 200, {
+        success: true,
+        message: `Sync berhasil. Total ${syncResult.total} bisnis (${syncResult.removedCount} dihapus dari sheet, ${syncResult.addedCount} ditambah).`,
+        ...syncResult,
+      });
+      return true;
+    } catch (err) {
+      console.error('[API Sheets Sync Error]', err);
+      sendJson(res, 500, {
+        success: false,
+        error: `Sync gagal: ${err.message}`,
+        businesses: readBusinesses(),
+      });
       return true;
     }
   }

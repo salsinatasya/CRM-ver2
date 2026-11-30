@@ -16,6 +16,8 @@ import {
   persistBusinesses,
   computeSdrStats,
   appendBusinessToGoogleSheet,
+  deleteBusinessFromGoogleSheet,
+  syncWithGoogleSheets,
   GOOGLE_DRIVE_FOLDER_URL,
 } from './services/sheetService';
 
@@ -51,28 +53,45 @@ export function App() {
   const [viewingBusiness, setViewingBusiness] = useState<Business | null>(null);
   const [draftAgreementBusiness, setDraftAgreementBusiness] = useState<Business | null>(null);
   const [agreementToast, setAgreementToast] = useState<string | null>(null);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string>('Baru saja');
 
   // Dynamically compute live SDR statistics directly from all businesses
   const dynamicSdrs = useMemo(() => {
     return computeSdrStats(INITIAL_SDRS, businesses);
   }, [businesses]);
 
-  // Load from backend on initial mount
-  React.useEffect(() => {
-    fetch('/api/businesses')
-      .then((res) => {
-        if (res.ok) return res.json();
-        throw new Error('Backend not available');
-      })
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setBusinesses(data);
-          persistBusinesses(data);
+  // Two-way synchronization handler with live Google Spreadsheet
+  const handleSyncWithSheets = async (showNotification = false) => {
+    setIsSyncing(true);
+    try {
+      const result = await syncWithGoogleSheets(businesses);
+      if (result.success && result.businesses.length > 0) {
+        setBusinesses(result.businesses);
+        const timeStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        setLastSyncTime(timeStr);
+        if (showNotification || result.removedCount > 0 || result.addedCount > 0) {
+          setAgreementToast(result.message);
+          setTimeout(() => setAgreementToast(null), 4000);
         }
-      })
-      .catch((err) => {
-        console.log('Using local businesses cache:', err.message);
-      });
+      }
+    } catch (err: any) {
+      if (showNotification) {
+        setAgreementToast(`Sync gagal: ${err?.message || err}`);
+        setTimeout(() => setAgreementToast(null), 4000);
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Two-way sync: perform live sync on mount, and periodic background sync every 45s
+  React.useEffect(() => {
+    handleSyncWithSheets(false);
+    const interval = setInterval(() => {
+      handleSyncWithSheets(false);
+    }, 45000);
+    return () => clearInterval(interval);
   }, []);
 
   // Authentication Handlers
@@ -151,10 +170,22 @@ export function App() {
     setCurrentNav('add-business');
   };
 
-  const handleDeleteBusiness = (id: string) => {
+  const handleDeleteBusiness = async (id: string) => {
+    const target = businesses.find((b) => b.id === id);
     const updated = businesses.filter((b) => b.id !== id);
     setBusinesses(updated);
     persistBusinesses(updated);
+
+    if (target) {
+      setAgreementToast(`Menghapus “${target.name}” dari CRM dan Google Spreadsheet...`);
+      try {
+        const res = await deleteBusinessFromGoogleSheet(target);
+        setAgreementToast(res.message);
+      } catch (e) {
+        setAgreementToast(`Bisnis “${target.name}” berhasil dihapus dari CRM.`);
+      }
+      setTimeout(() => setAgreementToast(null), 4000);
+    }
   };
 
   const handleSaveToDrive = async (business: Business) => {
@@ -192,8 +223,8 @@ export function App() {
 
     setAgreementToast(
       isBoth
-        ? `2 Draft agreements (Mono & Multicam) for ${business.name} generated & saved! (${filename})`
-        : `Draft agreement for ${business.name} generated & saved! (${filename})`
+        ? `2 Draft agreements (Mono & Multicam) for ${business.name} saved! (${filename})`
+        : `Draft agreement for ${business.name} saved! (${filename})`
     );
     setTimeout(() => setAgreementToast(null), 5000);
   };
@@ -229,6 +260,9 @@ export function App() {
               onDeleteBusiness={handleDeleteBusiness}
               onViewBusiness={(b) => setViewingBusiness(b)}
               onOpenAgreementDraft={(b) => setDraftAgreementBusiness(b)}
+              onSyncSheets={() => handleSyncWithSheets(true)}
+              isSyncing={isSyncing}
+              lastSyncTime={lastSyncTime}
             />
           )}
 

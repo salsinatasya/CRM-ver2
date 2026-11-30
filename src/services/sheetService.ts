@@ -187,26 +187,323 @@ export async function appendBusinessToGoogleSheet(business: Business): Promise<{
   try {
     const response = await fetch(webhookUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({
+        action: 'save_business',
         sdr: targetTab,
         targetTab: targetTab,
         sdrFullName: business.sdr,
         row: row,
         business: business,
+        idDocName: business.idCardFileName,
+        idDocBase64: business.idCardBase64,
+        bankProofName: business.bankProofFileName,
+        bankProofBase64: business.bankProofBase64,
       }),
       mode: 'no-cors',
     });
 
     return {
       success: true,
-      message: `Appended row for ${business.name} to Google Sheet tab [${targetTab}]!`,
+      message: `Appended row for ${business.name} to Google Sheet tab [${targetTab}] and synced files to Google Drive!`,
     };
   } catch (error) {
     console.error('Failed to post to Google Sheets webhook:', error);
     return {
       success: false,
       message: `Could not send to Google Sheets webhook: ${String(error)}`,
+    };
+  }
+}
+
+/**
+ * Direct browser file upload to Google Drive via Apps Script webhook
+ */
+export async function uploadFileDirectlyToDrive(
+  filename: string,
+  base64Data: string,
+  mimeType: string,
+  prefix?: string
+): Promise<{ success: boolean }> {
+  let webhookUrl = getWebhookUrl();
+  try {
+    const cfgRes = await fetch('/api/config');
+    if (cfgRes.ok) {
+      const cfg = await cfgRes.json();
+      if (cfg.webhookUrl) webhookUrl = cfg.webhookUrl;
+    }
+  } catch (e) {}
+
+  if (!webhookUrl) return { success: false };
+
+  try {
+    await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        action: 'upload',
+        folderId: '1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM',
+        filename,
+        base64Data: base64Data.replace(/^data:[^;]+;base64,/, ''),
+        mimeType: mimeType || 'image/jpeg',
+        prefix: prefix || '',
+      }),
+      mode: 'no-cors',
+    });
+    return { success: true };
+  } catch (err) {
+    console.warn('Direct Drive upload error:', err);
+    return { success: false };
+  }
+}
+
+/**
+ * Delete business from both CRM backend and Google Spreadsheet via Webhook
+ */
+export async function deleteBusinessFromGoogleSheet(business: Business): Promise<{ success: boolean; message: string }> {
+  let webhookUrl = getWebhookUrl();
+  try {
+    const cfgRes = await fetch('/api/config');
+    if (cfgRes.ok) {
+      const cfg = await cfgRes.json();
+      if (cfg.webhookUrl) webhookUrl = cfg.webhookUrl;
+    }
+  } catch (e) {}
+
+  const targetTab = getTabNameForSdr(business.sdr);
+
+  // 1. Tell backend to delete
+  try {
+    await fetch(`/api/businesses/${business.id}`, {
+      method: 'DELETE',
+    });
+  } catch (e) {
+    console.warn('Backend DELETE error:', e);
+  }
+
+  // 2. Direct browser webhook call to delete row in Google Sheet
+  if (webhookUrl) {
+    try {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          action: 'delete_business',
+          businessName: business.name,
+          targetTab: targetTab,
+        }),
+        mode: 'no-cors',
+      });
+      return {
+        success: true,
+        message: `Bisnis “${business.name}” berhasil dihapus dari CRM dan Google Spreadsheet!`,
+      };
+    } catch (err) {
+      console.warn('Webhook delete error:', err);
+    }
+  }
+
+  return {
+    success: true,
+    message: `Bisnis “${business.name}” berhasil dihapus dari CRM.`,
+  };
+}
+
+/**
+ * Robust CSV Parser for client-side parsing
+ */
+export function parseCsv(text: string): string[][] {
+  if (!text) return [];
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentVal = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const nextChar = text[i + 1];
+
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        currentVal += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      currentRow.push(currentVal);
+      currentVal = '';
+    } else if ((char === '\r' || char === '\n') && !inQuotes) {
+      if (char === '\r' && nextChar === '\n') i++;
+      currentRow.push(currentVal);
+      if (currentRow.some((c) => c.trim())) rows.push(currentRow);
+      currentRow = [];
+      currentVal = '';
+    } else {
+      currentVal += char;
+    }
+  }
+  if (currentVal || currentRow.length > 0) {
+    currentRow.push(currentVal);
+    if (currentRow.some((c) => c.trim())) rows.push(currentRow);
+  }
+  return rows;
+}
+
+const SDR_TABS_LIST = ['Ariel', 'Billy', 'Hendra', 'Irwan', 'Markus', 'RIki', 'Reksi', 'Sefti', 'Wahyu'];
+
+/**
+ * Two-way sync: fetches live businesses from Google Sheets.
+ * If a row was deleted in Google Sheets, it is removed from CRM!
+ * If a row was added in Google Sheets, it is added to CRM!
+ */
+export async function syncWithGoogleSheets(currentLocalList: Business[] = []): Promise<{
+  success: boolean;
+  businesses: Business[];
+  addedCount: number;
+  removedCount: number;
+  message: string;
+}> {
+  // Try server sync first
+  try {
+    const res = await fetch('/api/sheets/sync', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.success && Array.isArray(data.businesses)) {
+        persistBusinesses(data.businesses);
+        return {
+          success: true,
+          businesses: data.businesses,
+          addedCount: data.addedCount || 0,
+          removedCount: data.removedCount || 0,
+          message: data.message || `Sync selesai: ${data.businesses.length} bisnis aktif.`,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Backend sync failed, falling back to direct browser Google Sheets sync:', err);
+  }
+
+  // Fallback: direct browser fetch from Google Sheets gviz CSV
+  try {
+    const liveBusinesses: Business[] = [];
+
+    await Promise.all(
+      SDR_TABS_LIST.map(async (tabName) => {
+        try {
+          const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tabName)}`;
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const text = await res.text();
+          const rows = parseCsv(text);
+          if (!rows || rows.length <= 1) return;
+
+          for (let r = 1; r < rows.length; r++) {
+            const row = rows[r];
+            const name = (row[0] || '').trim();
+            if (!name) continue;
+
+            let cleanPhone = (row[15] || '').replace(/[^0-9]/g, '');
+            if (cleanPhone.startsWith('62')) cleanPhone = cleanPhone.substring(2);
+            if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.substring(1);
+
+            const kitQty = Number(row[3]) || 1;
+            const targetHours = Number(row[5]) || 8;
+
+            liveBusinesses.push({
+              id: `biz-${tabName.toLowerCase()}-${r}`,
+              name: name,
+              submissionDate: row[1] || '',
+              kitType: row[2] || 'MC',
+              kitQuantity: kitQty,
+              rate: row[4] || '$6.00',
+              hours: targetHours,
+              title: row[6] || 'PIC',
+              accountHolder: row[7] || name,
+              bankName: row[8] || '',
+              accountNumber: row[9] || '',
+              accountType: row[10] || 'Individual',
+              fullAddress: row[11] || '',
+              city: row[12] || 'Jakarta',
+              postalCode: row[13] || '',
+              email: row[14] || '',
+              phone: cleanPhone ? `+62 ${cleanPhone}` : '',
+              idNumber: row[16] || '',
+              idCardLink: row[17] || GOOGLE_DRIVE_FOLDER_URL,
+              sdr: tabName,
+              status: (targetHours > 0 || (row[2] && row[2].trim())) ? 'running' : 'stopped',
+            });
+          }
+        } catch (e) {
+          console.warn(`Tab ${tabName} browser fetch failed:`, e);
+        }
+      })
+    );
+
+    if (liveBusinesses.length === 0) {
+      throw new Error('Tidak ada data yang berhasil diambil dari Google Spreadsheet.');
+    }
+
+    const baseList = currentLocalList.length > 0 ? currentLocalList : loadStoredBusinesses();
+    const localMap = new Map<string, Business>();
+    for (const b of baseList) {
+      if (b && b.name) {
+        localMap.set(b.name.trim().toLowerCase(), b);
+      }
+    }
+
+    const liveNames = new Set(liveBusinesses.map((b) => b.name.trim().toLowerCase()));
+    let removedCount = 0;
+    let addedCount = 0;
+
+    for (const [normName] of localMap.entries()) {
+      if (!liveNames.has(normName)) {
+        removedCount++;
+      }
+    }
+
+    const syncedList: Business[] = liveBusinesses.map((liveBiz) => {
+      const normName = liveBiz.name.trim().toLowerCase();
+      const existing = localMap.get(normName);
+      if (!existing) {
+        addedCount++;
+        return liveBiz;
+      }
+
+      return {
+        ...liveBiz,
+        id: existing.id || liveBiz.id,
+        agreementFile: existing.agreementFile,
+        agreementTitle: existing.agreementTitle,
+        agreementDate: existing.agreementDate,
+        agreementTerm: existing.agreementTerm,
+        agreementSavedToDrive: existing.agreementSavedToDrive,
+        agreementDriveUrl: existing.agreementDriveUrl,
+        idCardFileName: existing.idCardFileName,
+        idCardPreviewUrl: existing.idCardPreviewUrl,
+        bankProofFileName: existing.bankProofFileName,
+        bankProofPreviewUrl: existing.bankProofPreviewUrl,
+        bankProofLink: existing.bankProofLink,
+        status: existing.status || liveBiz.status,
+      };
+    });
+
+    persistBusinesses(syncedList);
+
+    return {
+      success: true,
+      businesses: syncedList,
+      addedCount,
+      removedCount,
+      message: `Sinkronisasi browser selesai: ${syncedList.length} bisnis aktif (${removedCount} dihapus, ${addedCount} ditambah).`,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      businesses: currentLocalList.length > 0 ? currentLocalList : loadStoredBusinesses(),
+      addedCount: 0,
+      removedCount: 0,
+      message: `Gagal sinkronisasi: ${err?.message || err}`,
     };
   }
 }

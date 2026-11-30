@@ -1,7 +1,6 @@
 import React from 'react';
-import { X, Building2, User, Calendar, Clock, CreditCard, ShieldCheck, Mail, Phone, MapPin, Edit3, FileCheck, FileText, ExternalLink } from 'lucide-react';
+import { X, Building2, User, Calendar, Clock, CreditCard, ShieldCheck, Mail, Phone, MapPin, Edit3, FileCheck, FileText } from 'lucide-react';
 import { Business } from '../types';
-import { GOOGLE_DRIVE_FOLDER_URL } from '../data/sheetsData';
 
 interface BusinessDetailModalProps {
   business: Business | null;
@@ -108,20 +107,9 @@ export const BusinessDetailModal: React.FC<BusinessDetailModalProps> = ({
                 <span className="text-[#82718c] block">Document ({business.idType || 'KTP'}):</span>
                 <span className="font-mono font-semibold text-[#2f173f] block mt-0.5">{business.idNumber || '—'}</span>
                 {business.idCardFileName && (
-                  <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-[#2f173f] bg-white px-2 py-1 rounded-md border border-[#e5e7eb]">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <FileText className="size-3 text-[#904bbb] shrink-0" />
-                      <span className="truncate">{business.idCardFileName}</span>
-                    </div>
-                    <a
-                      href={business.idCardLink || GOOGLE_DRIVE_FOLDER_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[10px] text-[#904bbb] hover:underline font-bold shrink-0 flex items-center gap-0.5 ml-2"
-                    >
-                      <span>Drive</span>
-                      <ExternalLink className="size-2.5" />
-                    </a>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#2f173f] bg-white px-2.5 py-1.5 rounded-md border border-[#e5e7eb]">
+                    <FileText className="size-3.5 text-[#904bbb] shrink-0" />
+                    <span className="truncate">{business.idCardFileName}</span>
                   </div>
                 )}
               </div>
@@ -129,20 +117,9 @@ export const BusinessDetailModal: React.FC<BusinessDetailModalProps> = ({
                 <span className="text-[#82718c] block">NPWP:</span>
                 <span className="font-mono font-semibold text-[#2f173f]">{business.npwp || 'Not provided'}</span>
                 {business.bankProofFileName && (
-                  <div className="mt-1 flex items-center justify-between gap-1.5 text-[11px] text-[#2f173f] bg-white px-2 py-1 rounded-md border border-[#e5e7eb]">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <CreditCard className="size-3 text-[#904bbb] shrink-0" />
-                      <span className="truncate">{business.bankProofFileName}</span>
-                    </div>
-                    <a
-                      href={business.bankProofLink || GOOGLE_DRIVE_FOLDER_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[10px] text-[#904bbb] hover:underline font-bold shrink-0 flex items-center gap-0.5 ml-2"
-                    >
-                      <span>Drive</span>
-                      <ExternalLink className="size-2.5" />
-                    </a>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#2f173f] bg-white px-2.5 py-1.5 rounded-md border border-[#e5e7eb]">
+                    <CreditCard className="size-3.5 text-[#904bbb] shrink-0" />
+                    <span className="truncate">{business.bankProofFileName}</span>
                   </div>
                 )}
               </div>

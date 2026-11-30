@@ -26,8 +26,10 @@ export interface Business {
   idCardLink?: string;
   idCardFileName?: string;
   idCardPreviewUrl?: string;
+  idCardBase64?: string;
   bankProofFileName?: string;
   bankProofPreviewUrl?: string;
+  bankProofBase64?: string;
   bankProofLink?: string;
   npwp?: string;
   agreementFile?: string;
