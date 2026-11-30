@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { MoreHorizontal, Building, Phone } from 'lucide-react';
+import { MoreHorizontal, Building } from 'lucide-react';
 import { SDR } from '../types';
 
 interface SdrDirectoryViewProps {
@@ -124,16 +124,6 @@ export const SdrDirectoryView: React.FC<SdrDirectoryViewProps> = ({ sdrs, onSele
                     >
                       <Building className="size-3.5 text-[#82718c]" />
                       Filter Businesses
-                    </button>
-                    <button
-                      onClick={() => {
-                        alert(`Calling ${sdr.name}...`);
-                        setActiveMenuId(null);
-                      }}
-                      className="flex items-center gap-2 px-3.5 py-2 text-xs text-[#2f173f] hover:bg-[#f7f1ff] font-medium text-left cursor-pointer transition-colors"
-                    >
-                      <Phone className="size-3.5 text-[#82718c]" />
-                      Call SDR
                     </button>
                   </div>
                 )}
