@@ -39,6 +39,20 @@ const SDR_TABS = [
   "Wahyu Ari Wibowo"
 ];
 
+/**
+ * JALANKAN FUNGSI INI SEKALI DI EDITOR APPS SCRIPT UNTUK MEMBERIKAN IZIN GOOGLE DRIVE:
+ * 1. Di toolbar atas editor Apps Script, pilih fungsi "authorizePermissions".
+ * 2. Klik tombol "Run" (Jalankan).
+ * 3. Pop-up "Authorization required" akan muncul -> Klik "Review permissions" -> Pilih akun Google Anda.
+ * 4. Klik "Advanced" (Lanjutan) -> Klik "Go to ... (unsafe)" -> Klik "Allow" (Izinkan).
+ * Selesai! Script sekarang memiliki izin penuh untuk mengunggah file ke Google Drive.
+ */
+function authorizePermissions() {
+  var root = DriveApp.getRootFolder();
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Logger.log("Izin Google Drive & Spreadsheet BERHASIL DIAKTIFKAN! Root folder: " + root.getName());
+}
+
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
