@@ -1,0 +1,30 @@
+[
+  {
+    "timestamp": "2026-11-25T14:37:11.713Z",
+    "businessName": "PT Mitra Makmur Dwijaya",
+    "sdr": "Sefti Arani",
+    "targetTab": "Sefti",
+    "row": [
+      "PT Mitra Makmur Dwijaya",
+      "16 Nov 2026",
+      "Mono + MC",
+      "1",
+      "3$/5$",
+      "284",
+      "PIC",
+      "Steven Jordy",
+      "BCA (Bank Central Asia)",
+      "8880572521",
+      "Individual",
+      "Jl. Karet III No. 7, Kawasan Industri Mekarjaya KM 7, Kuta Baru, Kec. Ps. Kemis, Kabupaten Tangerang, Banten ",
+      "Tangerang",
+      "15520",
+      "stevenjordy46@gmail.com",
+      "+62 85959188323",
+      "3603180410030011",
+      "https://drive.google.com/drive/folders/1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM?usp=sharing"
+    ],
+    "syncedToGoogle": false,
+    "message": "Webhook call failed: fetch failed"
+  }
+]
