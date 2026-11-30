@@ -90,38 +90,54 @@ function doPost(e) {
       var idCardDriveUrl = "";
       var bankProofDriveUrl = "";
       var agreementDriveUrl = "";
+      var bizName = (data.business && data.business.name) ? data.business.name : (data.businessName || "Business");
 
       // 1. Upload KTP / SIM / Pasport ke FOLDER_ID_CARDS (17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F)
-      if (data.idDocBase64 && data.idDocName) {
+      if (data.idDocBase64) {
         var idRes = saveFileToFolder(FOLDER_ID_CARDS, {
-          filename: data.idDocName,
+          filename: data.idDocName || "KTP_ID.jpg",
           base64Data: data.idDocBase64,
           mimeType: data.idDocMimeType || "image/jpeg",
-          prefix: (data.business.name || "Business") + "_ID"
+          prefix: bizName + "_ID"
         });
         if (idRes.success) idCardDriveUrl = idRes.fileUrl;
       }
 
       // 2. Upload Bukti Rekening ke FOLDER_BANK_PROOFS (1joeN7KNegME_zUDRS1aLYgiKL88X5BiE)
-      if (data.bankProofBase64 && data.bankProofName) {
+      if (data.bankProofBase64) {
         var bankRes = saveFileToFolder(FOLDER_BANK_PROOFS, {
-          filename: data.bankProofName,
+          filename: data.bankProofName || "Bank_Proof.jpg",
           base64Data: data.bankProofBase64,
           mimeType: data.bankProofMimeType || "image/jpeg",
-          prefix: (data.business.name || "Business") + "_BankProof"
+          prefix: bizName + "_BankProof"
         });
         if (bankRes.success) bankProofDriveUrl = bankRes.fileUrl;
       }
 
       // 3. Upload Agreement ke FOLDER_AGREEMENTS (1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo)
-      if (data.agreementBase64 && data.agreementName) {
+      if (data.agreementBase64) {
         var agrRes = saveFileToFolder(FOLDER_AGREEMENTS, {
-          filename: data.agreementName,
+          filename: data.agreementName || "Agreement.docx",
           base64Data: data.agreementBase64,
           mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-          prefix: (data.business.name || "Business") + "_Agreement"
+          prefix: bizName + "_Agreement"
         });
         if (agrRes.success) agreementDriveUrl = agrRes.fileUrl;
+      }
+
+      // 3b. Upload jika ada multiple agreements (misal Mono & Multicam)
+      if (data.agreements && Array.isArray(data.agreements)) {
+        for (var a = 0; a < data.agreements.length; a++) {
+          var item = data.agreements[a];
+          if (item && item.base64 && item.filename !== data.agreementName) {
+            saveFileToFolder(FOLDER_AGREEMENTS, {
+              filename: item.filename || ("Agreement_" + (a + 1) + ".docx"),
+              base64Data: item.base64,
+              mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              prefix: bizName + "_Agreement"
+            });
+          }
+        }
       }
 
       // Perbarui kolom link di row jika ada URL file baru
@@ -179,8 +195,12 @@ function saveFileToFolder(folderId, fileData) {
     var blob = Utilities.newBlob(decoded, mimeType, finalFilename);
     var file = folder.createFile(blob);
 
-    // Atur izin agar file dapat diakses siapa saja yang memiliki link
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    // Atur izin agar file dapat diakses siapa saja yang memiliki link (jika diizinkan organisasi)
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (shareErr) {
+      // Abaikan jika kebijakan domain melarang public sharing
+    }
 
     return {
       success: true,

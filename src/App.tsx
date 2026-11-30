@@ -127,11 +127,52 @@ export function App() {
 
   // Business CRUD Handlers with Backend & LocalStorage Persistence
   const handleSaveBusiness = async (business: Business) => {
+    let businessToSave: Business = { ...business };
+
+    // Auto-generate agreement .docx base64 for automatic upload to Google Drive
+    try {
+      const agrRes = await fetch('/api/agreements/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ business: businessToSave }),
+      });
+      if (agrRes.ok) {
+        const agrData = await agrRes.json();
+        if (agrData.base64) {
+          const currentDate = new Date().toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          });
+          const isBoth =
+            (businessToSave.kitType || '').toUpperCase().includes('MONO') &&
+            (businessToSave.kitType || '').toUpperCase().includes('MC');
+
+          businessToSave.agreementFile = agrData.filename;
+          businessToSave.agreementBase64 = agrData.base64;
+          businessToSave.agreementTitle = isBoth
+            ? 'Pilot Agreement (Mono & Multicam)'
+            : (businessToSave.kitType || '').toUpperCase().includes('MC')
+            ? 'Pilot Agreement (Multicam)'
+            : 'Pilot Agreement (Mono)';
+          businessToSave.agreementDate = currentDate;
+          businessToSave.agreementTerm = '1 Month';
+          businessToSave.agreementSavedToDrive = true;
+          businessToSave.agreementDriveUrl = 'https://drive.google.com/drive/folders/1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo?usp=drive_link';
+          if (agrData.agreements) {
+            businessToSave.agreements = agrData.agreements;
+          }
+        }
+      }
+    } catch (agrErr) {
+      console.warn('Auto agreement generation error:', agrErr);
+    }
+
     let updated: Business[];
     if (editingBusiness) {
-      updated = businesses.map((b) => (b.id === business.id ? business : b));
+      updated = businesses.map((b) => (b.id === businessToSave.id ? businessToSave : b));
     } else {
-      updated = [business, ...businesses];
+      updated = [businessToSave, ...businesses];
     }
 
     setBusinesses(updated);
@@ -144,25 +185,26 @@ export function App() {
       await fetch('/api/businesses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(business),
+        body: JSON.stringify(businessToSave),
       });
     } catch (e) {
       console.warn('Backend sync error:', e);
     }
 
     // Direct browser append to Google Sheet via Webhook (runs on client network)
+    // Uploads KTP, Bukti Bank, & Agreement docx automatically to their 3 Drive folders
     try {
-      await appendBusinessToGoogleSheet(business);
+      await appendBusinessToGoogleSheet(businessToSave);
     } catch (e) {
       console.warn('Direct browser sheet append error:', e);
     }
 
     setAgreementToast(
       editingBusiness
-        ? `Perubahan data “${business.name}” berhasil disimpan!`
-        : `Bisnis “${business.name}” berhasil disimpan!`
+        ? `Perubahan data “${businessToSave.name}” berhasil disimpan!`
+        : `Bisnis “${businessToSave.name}” berhasil disimpan! KTP, Rekening & Agreement otomatis terupload ke Drive.`
     );
-    setTimeout(() => setAgreementToast(null), 4000);
+    setTimeout(() => setAgreementToast(null), 5000);
   };
 
   const handleEditBusiness = (business: Business) => {

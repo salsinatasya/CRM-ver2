@@ -570,6 +570,57 @@ export async function handleApiRequest(req, res) {
     return true;
   }
 
+  // POST /api/agreements/generate - Generates agreement docx and returns Base64 & metadata
+  if (pathname === '/api/agreements/generate' && method === 'POST') {
+    try {
+      const body = await parseRequestBody(req);
+      const business = body.business || body;
+      const pythonScript = path.join(__dirname, 'generate_docx.py');
+      const { execFileSync } = await import('child_process');
+
+      const isBoth = (business.kitType || '').toUpperCase().includes('MONO') &&
+                     (business.kitType || '').toUpperCase().includes('MC');
+      const cleanName = (business.name || 'Merchant').replace(/[^a-zA-Z0-9]/g, '_');
+
+      const agreements = [];
+
+      if (isBoth) {
+        const monoBuf = execFileSync('python3', [pythonScript, 'mono', JSON.stringify(business)]);
+        const mcBuf = execFileSync('python3', [pythonScript, 'multicam', JSON.stringify(business)]);
+        agreements.push({
+          type: 'mono',
+          filename: `${cleanName}_Agreement_Mono.docx`,
+          base64: monoBuf.toString('base64')
+        });
+        agreements.push({
+          type: 'multicam',
+          filename: `${cleanName}_Agreement_Multicam.docx`,
+          base64: mcBuf.toString('base64')
+        });
+      } else {
+        const docType = (business.kitType || '').toLowerCase().includes('mc') ? 'multicam' : 'mono';
+        const buf = execFileSync('python3', [pythonScript, docType, JSON.stringify(business)]);
+        agreements.push({
+          type: docType,
+          filename: `${cleanName}_Agreement_${docType === 'multicam' ? 'Multicam' : 'Mono'}.docx`,
+          base64: buf.toString('base64')
+        });
+      }
+
+      sendJson(res, 200, {
+        success: true,
+        filename: agreements[0].filename,
+        base64: agreements[0].base64,
+        agreements: agreements
+      });
+      return true;
+    } catch (err) {
+      console.error('Error generating agreement base64:', err);
+      sendJson(res, 500, { error: err.message });
+      return true;
+    }
+  }
+
   // POST or GET /api/agreements/download - Generates real filled .docx file from original templates
   if (pathname === '/api/agreements/download') {
     try {

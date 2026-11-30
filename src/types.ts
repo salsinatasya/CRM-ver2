@@ -33,6 +33,8 @@ export interface Business {
   bankProofLink?: string;
   npwp?: string;
   agreementFile?: string;
+  agreementBase64?: string;
+  agreements?: { type: string; filename: string; base64: string }[];
   agreementTitle?: string;
   agreementDate?: string;
   agreementTerm?: string;

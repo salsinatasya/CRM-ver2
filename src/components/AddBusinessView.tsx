@@ -1379,9 +1379,14 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
           </button>
           <button
             type="submit"
-            className="bg-[#2f173f] border border-[#2f173f] hover:bg-[#432359] hover:border-[#432359] active:scale-[0.98] transition-all h-[48px] px-[24px] min-w-[120px] rounded-[99px] text-[13px] font-semibold text-[#fcfaee] cursor-pointer select-none shadow-sm"
+            disabled={isUploading.bankProof || isUploading.idDoc}
+            className={`border transition-all h-[48px] px-[24px] min-w-[120px] rounded-[99px] text-[13px] font-semibold select-none shadow-sm ${
+              isUploading.bankProof || isUploading.idDoc
+                ? 'bg-[#82718c] border-[#82718c] text-[#fcfaee] opacity-70 cursor-not-allowed'
+                : 'bg-[#2f173f] border-[#2f173f] hover:bg-[#432359] hover:border-[#432359] text-[#fcfaee] active:scale-[0.98] cursor-pointer'
+            }`}
           >
-            Save Business
+            {isUploading.bankProof || isUploading.idDoc ? 'Uploading...' : 'Save Business'}
           </button>
         </div>
       </div>

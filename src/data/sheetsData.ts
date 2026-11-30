@@ -4,7 +4,10 @@ export const SPREADSHEET_ID = '1pe0ONg-t_Kqe6jnSkGFc1ztrq6dbQXHa3k_Mec2_-2I';
 export const SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1pe0ONg-t_Kqe6jnSkGFc1ztrq6dbQXHa3k_Mec2_-2I/edit?usp=sharing';
 export const USERS_SPREADSHEET_ID = '1YRSrVZFm3gxTU7ZzCjPWYbMzgHo0EufvMQ9ZQ0XRPM4';
 export const USERS_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1YRSrVZFm3gxTU7ZzCjPWYbMzgHo0EufvMQ9ZQ0XRPM4/edit?usp=sharing';
-export const GOOGLE_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM?usp=sharing';
+export const GOOGLE_DRIVE_ID_CARDS_URL = 'https://drive.google.com/drive/folders/17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F?usp=drive_link';
+export const GOOGLE_DRIVE_BANK_PROOFS_URL = 'https://drive.google.com/drive/folders/1joeN7KNegME_zUDRS1aLYgiKL88X5BiE?usp=drive_link';
+export const GOOGLE_DRIVE_AGREEMENTS_URL = 'https://drive.google.com/drive/folders/1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo?usp=drive_link';
+export const GOOGLE_DRIVE_FOLDER_URL = GOOGLE_DRIVE_ID_CARDS_URL;
 
 export const SDR_TAB_MAPPING: { [tab: string]: { gid: string; name: string } } = {
   "Ariel": {
