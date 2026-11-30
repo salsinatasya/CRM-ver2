@@ -8,39 +8,48 @@ const __dirname = path.dirname(__filename);
 export const SPREADSHEET_ID = '1pe0ONg-t_Kqe6jnSkGFc1ztrq6dbQXHa3k_Mec2_-2I';
 export const USERS_SPREADSHEET_ID = '1YRSrVZFm3gxTU7ZzCjPWYbMzgHo0EufvMQ9ZQ0XRPM4';
 export const USERS_SPREADSHEET_URL = 'https://docs.google.com/spreadsheets/d/1YRSrVZFm3gxTU7ZzCjPWYbMzgHo0EufvMQ9ZQ0XRPM4/edit?usp=sharing';
-export const GOOGLE_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM?usp=sharing';
+
+// 3 Spesifik Folder Google Drive
+export const FOLDER_ID_CARDS = '17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F';
+export const FOLDER_BANK_PROOFS = '1joeN7KNegME_zUDRS1aLYgiKL88X5BiE';
+export const FOLDER_AGREEMENTS = '1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo';
+
+export const FOLDER_ID_CARDS_URL = 'https://drive.google.com/drive/folders/17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F?usp=drive_link';
+export const FOLDER_BANK_PROOFS_URL = 'https://drive.google.com/drive/folders/1joeN7KNegME_zUDRS1aLYgiKL88X5BiE?usp=drive_link';
+export const FOLDER_AGREEMENTS_URL = 'https://drive.google.com/drive/folders/1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo?usp=drive_link';
+export const GOOGLE_DRIVE_FOLDER_URL = FOLDER_ID_CARDS_URL;
 
 export const SDR_TABS = [
-  'Ariel',
-  'Billy',
-  'Hendra',
-  'Irwan',
-  'Markus',
-  'RIki',
-  'Reksi',
-  'Sefti',
-  'Wahyu'
+  'Ariel Atilla',
+  'Aziizu Billy Guntara',
+  'Muhammad Riski Hendra Dermawan',
+  'Irwan Bakri',
+  'Markus Lintang',
+  'Riki Ramadhan',
+  'Muhammad Reksi Setiawan',
+  'Sefti Arani',
+  'Wahyu Ari Wibowo'
 ];
 
 /**
  * Resolves the Google Spreadsheet tab name from SDR name accurately
+ * matching the 9 exact sheet tabs in the spreadsheet
  */
 export function getTabNameForSdr(sdrName) {
-  if (!sdrName) return 'Ariel';
+  if (!sdrName) return 'Ariel Atilla';
   const lower = String(sdrName).trim().toLowerCase();
 
-  // Keyword-based precise mapping to the 9 tabs
-  if (lower.includes('billy') || lower.includes('aziizu')) return 'Billy';
-  if (lower.includes('hendra')) return 'Hendra';
-  if (lower.includes('irwan')) return 'Irwan';
-  if (lower.includes('markus') || lower.includes('lintang')) return 'Markus';
-  if (lower.includes('reksi')) return 'Reksi';
-  if (lower.includes('riki') || lower.includes('ramadhan')) return 'RIki';
-  if (lower.includes('sefti')) return 'Sefti';
-  if (lower.includes('wahyu')) return 'Wahyu';
-  if (lower.includes('ariel')) return 'Ariel';
+  if (lower.includes('sefti')) return 'Sefti Arani';
+  if (lower.includes('billy') || lower.includes('aziizu')) return 'Aziizu Billy Guntara';
+  if (lower.includes('hendra') || (lower.includes('riski') && lower.includes('dermawan'))) return 'Muhammad Riski Hendra Dermawan';
+  if (lower.includes('irwan')) return 'Irwan Bakri';
+  if (lower.includes('markus') || lower.includes('lintang')) return 'Markus Lintang';
+  if (lower.includes('reksi')) return 'Muhammad Reksi Setiawan';
+  if (lower.includes('riki') || lower.includes('ramadhan')) return 'Riki Ramadhan';
+  if (lower.includes('wahyu')) return 'Wahyu Ari Wibowo';
+  if (lower.includes('ariel')) return 'Ariel Atilla';
 
-  return 'Ariel';
+  return 'Ariel Atilla';
 }
 
 /**
@@ -130,22 +139,37 @@ export async function appendToGoogleSheet(business) {
   if (webhookUrl) {
     try {
       // Check if local uploaded files exist to forward to Google Drive
-      let idDocBase64 = '';
+      let idDocBase64 = business.idCardBase64 || '';
       let idDocName = business.idCardFileName || '';
-      if (business.idCardFileName) {
+      if (!idDocBase64 && business.idCardFileName) {
         const localPath = path.join(__dirname, 'uploads', business.idCardFileName);
         if (fs.existsSync(localPath)) {
           idDocBase64 = fs.readFileSync(localPath, 'base64');
         }
       }
 
-      let bankProofBase64 = '';
+      let bankProofBase64 = business.bankProofBase64 || '';
       let bankProofName = business.bankProofFileName || '';
-      if (business.bankProofFileName) {
+      if (!bankProofBase64 && business.bankProofFileName) {
         const localPath = path.join(__dirname, 'uploads', business.bankProofFileName);
         if (fs.existsSync(localPath)) {
           bankProofBase64 = fs.readFileSync(localPath, 'base64');
         }
+      }
+
+      // Otomatis generate agreement docx untuk diupload ke folder Agreement di Google Drive
+      let agreementBase64 = business.agreementBase64 || '';
+      let agreementName = business.agreementFile || '';
+      try {
+        const pythonScript = path.join(__dirname, 'generate_docx.py');
+        const { execFileSync } = await import('child_process');
+        const docType = (business.kitType || '').toLowerCase().includes('mc') ? 'multicam' : 'mono';
+        const docxBuffer = execFileSync('python3', [pythonScript, docType, JSON.stringify(business)]);
+        agreementBase64 = docxBuffer.toString('base64');
+        const cleanName = (business.name || 'Merchant').replace(/[^a-zA-Z0-9]/g, '_');
+        agreementName = `${cleanName}_Agreement_${docType === 'multicam' ? 'Multicam' : 'Mono'}.docx`;
+      } catch (agrErr) {
+        console.warn('Agreement generation for Drive upload warning:', agrErr.message);
       }
 
       const res = await fetch(webhookUrl, {
@@ -162,11 +186,13 @@ export async function appendToGoogleSheet(business) {
           idDocBase64,
           bankProofName,
           bankProofBase64,
+          agreementName,
+          agreementBase64,
         }),
       });
       logEntry.syncedToGoogle = true;
-      logEntry.message = `Successfully appended to Google Sheet tab [${targetTab}] and synced files to Google Drive.`;
-      console.log(`[Backend Sheet Sync] Appended "${business.name}" to tab [${targetTab}] and synced files to Drive.`);
+      logEntry.message = `Successfully appended to Google Sheet tab [${targetTab}] and synced files (KTP, Bank Proof, Agreement) to Google Drive.`;
+      console.log(`[Backend Sheet Sync] Appended "${business.name}" to tab [${targetTab}] and synced files to 3 Drive folders.`);
     } catch (err) {
       logEntry.message = `Webhook call failed: ${err.message}`;
       console.error(`[Backend Sheet Sync Error]`, err);

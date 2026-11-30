@@ -138,6 +138,7 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
             base64Data,
             mimeType: file.type,
             businessName: formData.name || 'Merchant',
+            category: key === 'idDoc' ? 'idCard' : 'bankProof',
           }),
         });
         if (res.ok) {
@@ -165,7 +166,8 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
           file.name,
           base64Data,
           file.type,
-          `${formData.name || 'Merchant'}_${key === 'idDoc' ? 'KTP' : 'BankProof'}`
+          key === 'idDoc' ? 'idCard' : 'bankProof',
+          `${formData.name || 'Merchant'}_${key === 'idDoc' ? 'ID' : 'BankProof'}`
         );
       } catch (e) {
         console.log('Direct Drive webhook upload failed:', e);

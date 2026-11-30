@@ -3,17 +3,41 @@
  * 
  * Skrip ini dipasang di Google Apps Script (Extensions -> Apps Script pada Google Spreadsheet)
  * untuk menangani:
- * 1. Upload file (KTP / Proof of Bank Account) langsung ke folder Google Drive
- * 2. Menambahkan data bisnis baru ke tab SDR yang sesuai di Google Spreadsheet
- * 3. MENGHAPUS data bisnis dari Google Spreadsheet jika dihapus di CRM (bidirectional delete)
- * 4. Mengambil seluruh data bisnis aktif dari semua tab SDR (bidirectional sync)
+ * 1. Upload KTP / SIM / Pasport langsung ke folder Drive ID Card (17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F)
+ * 2. Upload Bukti Rekening langsung ke folder Drive Bank Proof (1joeN7KNegME_zUDRS1aLYgiKL88X5BiE)
+ * 3. Upload Agreement Dokumen (.docx) langsung ke folder Drive Agreement (1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo)
+ * 4. Menambahkan data bisnis langsung ke tab SDR yang TEPAT (tidak akan pernah membuat sheet baru)
+ * 5. MENGHAPUS data bisnis dari Google Spreadsheet jika dihapus di CRM (bidirectional delete)
+ * 6. Mengambil seluruh data bisnis aktif dari semua tab SDR (bidirectional sync)
  * 
- * FOLDER ID GOOGLE DRIVE: 1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM
- * SPREADSHEET ID: 1pe0ONg-t_Kqe6jnSkGFc1ztrq6dbQXHa3k_Mec2_-2I
+ * 9 TAB RESMI DI SPREADSHEET:
+ * - Ariel Atilla
+ * - Aziizu Billy Guntara
+ * - Muhammad Riski Hendra Dermawan
+ * - Irwan Bakri
+ * - Markus Lintang
+ * - Riki Ramadhan
+ * - Muhammad Reksi Setiawan
+ * - Sefti Arani
+ * - Wahyu Ari Wibowo
  */
 
-const DRIVE_FOLDER_ID = "1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM";
-const SDR_TABS = ["Ariel", "Billy", "Hendra", "Irwan", "Markus", "RIki", "Reksi", "Sefti", "Wahyu"];
+// 3 FOLDER DRIVE SPESIFIK:
+const FOLDER_ID_CARDS = "17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F";      // KTP, SIM, Pasport
+const FOLDER_BANK_PROOFS = "1joeN7KNegME_zUDRS1aLYgiKL88X5BiE";  // Proof of Bank Account
+const FOLDER_AGREEMENTS = "1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo";   // Agreements
+
+const SDR_TABS = [
+  "Ariel Atilla",
+  "Aziizu Billy Guntara",
+  "Muhammad Riski Hendra Dermawan",
+  "Irwan Bakri",
+  "Markus Lintang",
+  "Riki Ramadhan",
+  "Muhammad Reksi Setiawan",
+  "Sefti Arani",
+  "Wahyu Ari Wibowo"
+];
 
 function doPost(e) {
   try {
@@ -41,31 +65,46 @@ function doPost(e) {
       return responseJson(syncResult);
     }
 
-    // ACTION 3: UPLOAD FILE KE GOOGLE DRIVE
+    // ACTION 3: UPLOAD SATUAN FILE KE GOOGLE DRIVE
     if (data.action === "upload" || (data.filename && data.base64Data && !data.row)) {
-      var uploadResult = saveFileToDrive(data);
+      var targetFolderId = data.folderId;
+      if (!targetFolderId) {
+        var cat = (data.category || "").toLowerCase();
+        var fname = (data.filename || "").toLowerCase();
+        if (cat === "idcard" || fname.indexOf("ktp") !== -1 || fname.indexOf("sim") !== -1 || fname.indexOf("passport") !== -1 || fname.indexOf("pasport") !== -1) {
+          targetFolderId = FOLDER_ID_CARDS;
+        } else if (cat === "bankproof" || fname.indexOf("bank") !== -1 || fname.indexOf("rekening") !== -1) {
+          targetFolderId = FOLDER_BANK_PROOFS;
+        } else if (cat === "agreement" || fname.indexOf("agreement") !== -1) {
+          targetFolderId = FOLDER_AGREEMENTS;
+        } else {
+          targetFolderId = FOLDER_ID_CARDS;
+        }
+      }
+      var uploadResult = saveFileToFolder(targetFolderId, data);
       return responseJson(uploadResult);
     }
 
-    // ACTION 4: SIMPAN BISNIS & FILE SEKALIGUS
-    if (data.action === "save_business" || (data.business && data.targetTab)) {
+    // ACTION 4: SIMPAN BISNIS & SEMUA FILE (KTP, BUKTI REKENING, AGREEMENT) SEKALIGUS
+    if (data.action === "save_business" || (data.business && (data.targetTab || data.sdr))) {
       var idCardDriveUrl = "";
       var bankProofDriveUrl = "";
+      var agreementDriveUrl = "";
 
-      // Upload KTP jika dikirim
+      // 1. Upload KTP / SIM / Pasport ke FOLDER_ID_CARDS (17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F)
       if (data.idDocBase64 && data.idDocName) {
-        var idRes = saveFileToDrive({
+        var idRes = saveFileToFolder(FOLDER_ID_CARDS, {
           filename: data.idDocName,
           base64Data: data.idDocBase64,
           mimeType: data.idDocMimeType || "image/jpeg",
-          prefix: (data.business.name || "Business") + "_KTP"
+          prefix: (data.business.name || "Business") + "_ID"
         });
         if (idRes.success) idCardDriveUrl = idRes.fileUrl;
       }
 
-      // Upload Bukti Rekening jika dikirim
+      // 2. Upload Bukti Rekening ke FOLDER_BANK_PROOFS (1joeN7KNegME_zUDRS1aLYgiKL88X5BiE)
       if (data.bankProofBase64 && data.bankProofName) {
-        var bankRes = saveFileToDrive({
+        var bankRes = saveFileToFolder(FOLDER_BANK_PROOFS, {
           filename: data.bankProofName,
           base64Data: data.bankProofBase64,
           mimeType: data.bankProofMimeType || "image/jpeg",
@@ -74,28 +113,40 @@ function doPost(e) {
         if (bankRes.success) bankProofDriveUrl = bankRes.fileUrl;
       }
 
+      // 3. Upload Agreement ke FOLDER_AGREEMENTS (1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo)
+      if (data.agreementBase64 && data.agreementName) {
+        var agrRes = saveFileToFolder(FOLDER_AGREEMENTS, {
+          filename: data.agreementName,
+          base64Data: data.agreementBase64,
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          prefix: (data.business.name || "Business") + "_Agreement"
+        });
+        if (agrRes.success) agreementDriveUrl = agrRes.fileUrl;
+      }
+
       // Perbarui kolom link di row jika ada URL file baru
       var row = data.row || [];
       if (idCardDriveUrl && row.length >= 18) {
         row[17] = idCardDriveUrl; // Kolom ke-18: ID Card Link
       }
 
-      // Tambahkan ke sheet
-      var targetTab = data.targetTab || "Ariel";
+      // Tambahkan ke sheet SDR yang tepat (tidak akan pernah membuat sheet baru)
+      var targetTab = data.targetTab || data.sdr || "Ariel Atilla";
       var appendResult = appendRowToSheet(targetTab, row);
 
       return responseJson({
         success: true,
-        message: "Business and files saved successfully",
+        message: "Business and files saved successfully into tab [" + appendResult.tab + "]",
         idCardDriveUrl: idCardDriveUrl,
         bankProofDriveUrl: bankProofDriveUrl,
+        agreementDriveUrl: agreementDriveUrl,
         appendResult: appendResult
       });
     }
 
     // ACTION 5: APPEND ROW BIASA
-    if (data.row && data.targetTab) {
-      var res = appendRowToSheet(data.targetTab, data.row);
+    if (data.row && (data.targetTab || data.sdr)) {
+      var res = appendRowToSheet(data.targetTab || data.sdr, data.row);
       return responseJson(res);
     }
 
@@ -103,6 +154,134 @@ function doPost(e) {
 
   } catch (err) {
     return responseJson({ success: false, error: err.toString() }, 500);
+  }
+}
+
+/**
+ * Menyimpan file Base64 ke folder Google Drive spesifik
+ */
+function saveFileToFolder(folderId, fileData) {
+  try {
+    if (!folderId) {
+      return { success: false, error: "Target folder ID is missing" };
+    }
+    var folder = DriveApp.getFolderById(folderId);
+    var base64String = (fileData.base64Data || "").replace(/^data:[^;]+;base64,/, "");
+    if (!base64String) {
+      return { success: false, error: "base64Data is empty" };
+    }
+    var decoded = Utilities.base64Decode(base64String);
+
+    var prefix = fileData.prefix ? (fileData.prefix + "_") : "";
+    var finalFilename = prefix + (fileData.filename || "document");
+    var mimeType = fileData.mimeType || "application/octet-stream";
+
+    var blob = Utilities.newBlob(decoded, mimeType, finalFilename);
+    var file = folder.createFile(blob);
+
+    // Atur izin agar file dapat diakses siapa saja yang memiliki link
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+    return {
+      success: true,
+      fileId: file.getId(),
+      filename: file.getName(),
+      fileUrl: file.getUrl(),
+      downloadUrl: "https://drive.google.com/uc?id=" + file.getId() + "&export=download",
+      folderUrl: "https://drive.google.com/drive/folders/" + folderId
+    };
+  } catch (e) {
+    return {
+      success: false,
+      error: "Gagal menyimpan file ke Drive folder [" + folderId + "]: " + e.toString()
+    };
+  }
+}
+
+/**
+ * Mencari sheet SDR yang benar tanpa pernah membuat sheet baru
+ */
+function findSheetForSdr(ss, targetTab) {
+  if (!targetTab) return ss.getSheetByName("Ariel Atilla") || ss.getSheets()[0];
+
+  // 1. Coba pencarian nama persis
+  var exactSheet = ss.getSheetByName(targetTab);
+  if (exactSheet && targetTab !== "Sefti") return exactSheet;
+
+  var lower = String(targetTab).trim().toLowerCase();
+  var allSheets = ss.getSheets();
+
+  // 2. Pemetaan kata kunci ke 9 tab resmi
+  var officialName = "";
+  if (lower.indexOf("sefti") !== -1) officialName = "Sefti Arani";
+  else if (lower.indexOf("billy") !== -1 || lower.indexOf("aziizu") !== -1) officialName = "Aziizu Billy Guntara";
+  else if (lower.indexOf("hendra") !== -1 || lower.indexOf("dermawan") !== -1) officialName = "Muhammad Riski Hendra Dermawan";
+  else if (lower.indexOf("irwan") !== -1) officialName = "Irwan Bakri";
+  else if (lower.indexOf("markus") !== -1 || lower.indexOf("lintang") !== -1) officialName = "Markus Lintang";
+  else if (lower.indexOf("reksi") !== -1) officialName = "Muhammad Reksi Setiawan";
+  else if (lower.indexOf("riki") !== -1 || lower.indexOf("ramadhan") !== -1) officialName = "Riki Ramadhan";
+  else if (lower.indexOf("wahyu") !== -1) officialName = "Wahyu Ari Wibowo";
+  else if (lower.indexOf("ariel") !== -1) officialName = "Ariel Atilla";
+
+  if (officialName) {
+    var mappedSheet = ss.getSheetByName(officialName);
+    if (mappedSheet) return mappedSheet;
+  }
+
+  // 3. Cari sheet yang namanya mengandung substring
+  for (var i = 0; i < allSheets.length; i++) {
+    var curName = allSheets[i].getName().toLowerCase();
+    if (curName === "sefti") continue; // hindari sheet duplikat yang tidak sengaja terbuat
+    if (curName.indexOf(lower) !== -1 || lower.indexOf(curName) !== -1) {
+      return allSheets[i];
+    }
+  }
+
+  // Fallback ke sheet pertama, TIDAK PERNAH membuat sheet baru
+  return ss.getSheets()[0];
+}
+
+/**
+ * Otomatis membersihkan sheet duplikat 'Sefti' jika pernah tidak sengaja terbuat
+ */
+function cleanUpAccidentalSheets(ss) {
+  try {
+    var accidentalSheet = ss.getSheetByName("Sefti");
+    var realSheet = ss.getSheetByName("Sefti Arani");
+    if (accidentalSheet && realSheet) {
+      var data = accidentalSheet.getDataRange().getValues();
+      if (data && data.length > 1) {
+        for (var r = 1; r < data.length; r++) {
+          if (data[r][0] && String(data[r][0]).trim()) {
+            realSheet.appendRow(data[r]);
+          }
+        }
+      }
+      ss.deleteSheet(accidentalSheet);
+    }
+  } catch (e) {
+    // Abaikan jika sheet sedang dikunci
+  }
+}
+
+/**
+ * Menambahkan row ke Google Spreadsheet pada tab SDR yang tepat
+ * (DILINDUNGI: tidak akan pernah membuat sheet baru)
+ */
+function appendRowToSheet(tabName, rowData) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    
+    // Bersihkan sheet duplikat jika ada
+    cleanUpAccidentalSheets(ss);
+
+    // Dapatkan sheet resmi yang sesuai
+    var sheet = findSheetForSdr(ss, tabName);
+
+    sheet.appendRow(rowData);
+    return { success: true, tab: sheet.getName(), rowAppended: rowData };
+  } catch (e) {
+    return { success: false, error: "Failed to append to sheet: " + e.toString() };
   }
 }
 
@@ -122,11 +301,11 @@ function deleteBusinessFromSheet(businessName, targetTab) {
 
     var sheetsToCheck = [];
     if (targetTab) {
-      var specificSheet = ss.getSheetByName(targetTab);
+      var specificSheet = findSheetForSdr(ss, targetTab);
       if (specificSheet) sheetsToCheck.push(specificSheet);
     }
 
-    // Jika tab spesifik tidak ditemukan atau tidak diberikan, cek semua SDR tabs
+    // Jika tab spesifik tidak ditemukan atau tidak diberikan, cek seluruh 9 SDR tabs
     if (sheetsToCheck.length === 0) {
       for (var i = 0; i < SDR_TABS.length; i++) {
         var s = ss.getSheetByName(SDR_TABS[i]);
@@ -147,24 +326,6 @@ function deleteBusinessFromSheet(businessName, targetTab) {
           sheet.deleteRow(r + 1); // 1-based index di Google Sheets
           deletedCount++;
           foundInTabs.push(sheet.getName());
-        }
-      }
-    }
-
-    // Jika masih belum ditemukan dan targetTab awal spesifik, coba cek seluruh sheet yang ada
-    if (deletedCount === 0 && targetTab) {
-      var allSheets = ss.getSheets();
-      for (var k = 0; k < allSheets.length; k++) {
-        var currentSheet = allSheets[k];
-        if (currentSheet.getName() === targetTab) continue;
-        var sheetData = currentSheet.getDataRange().getValues();
-        for (var rowIdx = sheetData.length - 1; rowIdx >= 1; rowIdx--) {
-          var nameCell = String(sheetData[rowIdx][0] || '').trim().toLowerCase();
-          if (nameCell === normalizedTarget) {
-            currentSheet.deleteRow(rowIdx + 1);
-            deletedCount++;
-            foundInTabs.push(currentSheet.getName());
-          }
         }
       }
     }
@@ -210,7 +371,7 @@ function getAllBusinessesFromSheet() {
         if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.substring(1);
 
         allBusinesses.push({
-          id: "biz-" + tabName.toLowerCase() + "-" + r,
+          id: "biz-" + tabName.toLowerCase().replace(/[^a-z0-9]/g, '-') + "-" + r,
           name: name,
           submissionDate: String(row[1] || ''),
           kitType: String(row[2] || 'MC'),
@@ -245,58 +406,6 @@ function getAllBusinessesFromSheet() {
   }
 }
 
-/**
- * Menyimpan file Base64 ke folder Google Drive
- */
-function saveFileToDrive(fileData) {
-  try {
-    var folder = DriveApp.getFolderById(DRIVE_FOLDER_ID);
-    var base64String = fileData.base64Data.replace(/^data:[^;]+;base64,/, "");
-    var decoded = Utilities.base64Decode(base64String);
-
-    var prefix = fileData.prefix ? (fileData.prefix + "_") : "";
-    var finalFilename = prefix + (fileData.filename || "upload.jpg");
-    var mimeType = fileData.mimeType || "image/jpeg";
-
-    var blob = Utilities.newBlob(decoded, mimeType, finalFilename);
-    var file = folder.createFile(blob);
-
-    // Atur izin agar file dapat diakses/dilihat siapa saja yang memiliki link
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-
-    return {
-      success: true,
-      fileId: file.getId(),
-      filename: file.getName(),
-      fileUrl: file.getUrl(),
-      downloadUrl: "https://drive.google.com/uc?id=" + file.getId() + "&export=download",
-      driveFolderUrl: "https://drive.google.com/drive/folders/" + DRIVE_FOLDER_ID
-    };
-  } catch (e) {
-    return {
-      success: false,
-      error: "Failed to save file to Drive: " + e.toString()
-    };
-  }
-}
-
-/**
- * Menambahkan row ke Google Spreadsheet pada tab yang sesuai
- */
-function appendRowToSheet(tabName, rowData) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName(tabName);
-    if (!sheet) {
-      sheet = ss.insertSheet(tabName);
-    }
-    sheet.appendRow(rowData);
-    return { success: true, tab: tabName, rowAppended: rowData };
-  } catch (e) {
-    return { success: false, error: "Failed to append to sheet: " + e.toString() };
-  }
-}
-
 function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : "";
@@ -314,8 +423,12 @@ function doGet(e) {
     return responseJson({
       status: "ok",
       service: "Atlas Capture CRM Drive & Sheet Webhook",
-      folderId: DRIVE_FOLDER_ID,
-      folderUrl: "https://drive.google.com/drive/folders/" + DRIVE_FOLDER_ID,
+      folders: {
+        idCards: FOLDER_ID_CARDS,
+        bankProofs: FOLDER_BANK_PROOFS,
+        agreements: FOLDER_AGREEMENTS
+      },
+      tabs: SDR_TABS,
       actionsSupported: ["upload", "save_business", "delete_business", "get_businesses"],
       timestamp: new Date().toISOString()
     });

@@ -1,5 +1,10 @@
 {
   "spreadsheetId": "1pe0ONg-t_Kqe6jnSkGFc1ztrq6dbQXHa3k_Mec2_-2I",
-  "driveFolderUrl": "https://drive.google.com/drive/folders/1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM?usp=sharing",
-  "webhookUrl": "https://script.google.com/macros/s/AKfycbz7hBBLN03AnWGY9rnj70LuPhtrdtjloc5v7dcFCbu23NsNDGEdGNEZG7LPuEpVMOfxag/exec"
+  "webhookUrl": "https://script.google.com/macros/s/AKfycbyp1fAwDgVloOdA29A1J8ahEVibV2TglLk0AZxMnNtddSA8Q_dWw6tuuPkzivGMw6trrw/exec",
+  "folderIdCards": "17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F",
+  "folderBankProofs": "1joeN7KNegME_zUDRS1aLYgiKL88X5BiE",
+  "folderAgreements": "1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo",
+  "folderIdCardsUrl": "https://drive.google.com/drive/folders/17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F?usp=drive_link",
+  "folderBankProofsUrl": "https://drive.google.com/drive/folders/1joeN7KNegME_zUDRS1aLYgiKL88X5BiE?usp=drive_link",
+  "folderAgreementsUrl": "https://drive.google.com/drive/folders/1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo?usp=drive_link"
 }

@@ -94,23 +94,23 @@ export function computeSdrStats(sdrs: SDR[], businesses: Business[]): SDR[] {
 
 /**
  * Resolves the Google Spreadsheet tab name from SDR name accurately
+ * matching the 9 exact sheet tabs in the spreadsheet
  */
 export function getTabNameForSdr(sdrName: string | undefined): string {
-  if (!sdrName) return 'Ariel';
+  if (!sdrName) return 'Ariel Atilla';
   const lower = String(sdrName).trim().toLowerCase();
 
-  // Keyword-based precise mapping to the 9 tabs
-  if (lower.includes('billy') || lower.includes('aziizu')) return 'Billy';
-  if (lower.includes('hendra')) return 'Hendra';
-  if (lower.includes('irwan')) return 'Irwan';
-  if (lower.includes('markus') || lower.includes('lintang')) return 'Markus';
-  if (lower.includes('reksi')) return 'Reksi';
-  if (lower.includes('riki') || lower.includes('ramadhan')) return 'RIki';
-  if (lower.includes('sefti')) return 'Sefti';
-  if (lower.includes('wahyu')) return 'Wahyu';
-  if (lower.includes('ariel')) return 'Ariel';
+  if (lower.includes('sefti')) return 'Sefti Arani';
+  if (lower.includes('billy') || lower.includes('aziizu')) return 'Aziizu Billy Guntara';
+  if (lower.includes('hendra') || (lower.includes('riski') && lower.includes('dermawan'))) return 'Muhammad Riski Hendra Dermawan';
+  if (lower.includes('irwan')) return 'Irwan Bakri';
+  if (lower.includes('markus') || lower.includes('lintang')) return 'Markus Lintang';
+  if (lower.includes('reksi')) return 'Muhammad Reksi Setiawan';
+  if (lower.includes('riki') || lower.includes('ramadhan')) return 'Riki Ramadhan';
+  if (lower.includes('wahyu')) return 'Wahyu Ari Wibowo';
+  if (lower.includes('ariel')) return 'Ariel Atilla';
 
-  return 'Ariel';
+  return 'Ariel Atilla';
 }
 
 /**
@@ -223,6 +223,7 @@ export async function uploadFileDirectlyToDrive(
   filename: string,
   base64Data: string,
   mimeType: string,
+  category: 'idCard' | 'bankProof' | 'agreement' = 'idCard',
   prefix?: string
 ): Promise<{ success: boolean }> {
   let webhookUrl = getWebhookUrl();
@@ -236,13 +237,18 @@ export async function uploadFileDirectlyToDrive(
 
   if (!webhookUrl) return { success: false };
 
+  let folderId = '17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F'; // Default: KTP, SIM, Pasport
+  if (category === 'bankProof') folderId = '1joeN7KNegME_zUDRS1aLYgiKL88X5BiE';
+  if (category === 'agreement') folderId = '1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo';
+
   try {
     await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({
         action: 'upload',
-        folderId: '1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM',
+        folderId: folderId,
+        category: category,
         filename,
         base64Data: base64Data.replace(/^data:[^;]+;base64,/, ''),
         mimeType: mimeType || 'image/jpeg',
@@ -350,7 +356,17 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const SDR_TABS_LIST = ['Ariel', 'Billy', 'Hendra', 'Irwan', 'Markus', 'RIki', 'Reksi', 'Sefti', 'Wahyu'];
+const SDR_TABS_LIST = [
+  'Ariel Atilla',
+  'Aziizu Billy Guntara',
+  'Muhammad Riski Hendra Dermawan',
+  'Irwan Bakri',
+  'Markus Lintang',
+  'Riki Ramadhan',
+  'Muhammad Reksi Setiawan',
+  'Sefti Arani',
+  'Wahyu Ari Wibowo'
+];
 
 /**
  * Two-way sync: fetches live businesses from Google Sheets.

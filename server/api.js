@@ -470,7 +470,7 @@ export async function handleApiRequest(req, res) {
   if (pathname === '/api/upload' && method === 'POST') {
     try {
       const body = await parseRequestBody(req);
-      const { filename, base64Data, mimeType, businessName } = body;
+      const { filename, base64Data, mimeType, businessName, category, folderId } = body;
 
       if (!filename || !base64Data) {
         sendJson(res, 400, { error: 'filename and base64Data are required' });
@@ -484,6 +484,13 @@ export async function handleApiRequest(req, res) {
       const safeName = `${Date.now()}_${path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       const destPath = path.join(UPLOADS_DIR, safeName);
       fs.writeFileSync(destPath, buffer);
+
+      let targetFolderId = folderId;
+      if (!targetFolderId) {
+        if (category === 'bankProof') targetFolderId = '1joeN7KNegME_zUDRS1aLYgiKL88X5BiE';
+        else if (category === 'agreement') targetFolderId = '1vwC0luMGOj7jmWkZl1VzCs0yccRKDqyo';
+        else targetFolderId = '17CkQxWRu8vKlhYNQUIal7xfjA7F5J82F'; // ID cards (KTP, SIM, Pasport)
+      }
 
       let driveFileUrl = '';
       let driveFileId = '';
@@ -506,7 +513,8 @@ export async function handleApiRequest(req, res) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'upload',
-              folderId: '1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM',
+              folderId: targetFolderId,
+              category: category || 'idCard',
               filename: safeName,
               base64Data: cleaned,
               mimeType: mimeType || 'image/jpeg',
@@ -519,7 +527,7 @@ export async function handleApiRequest(req, res) {
               driveFileUrl = driveData.fileUrl || driveData.downloadUrl || '';
               driveFileId = driveData.fileId || '';
               driveSyncStatus = 'synced_to_drive';
-              console.log(`[Google Drive Upload] Successfully uploaded ${safeName} to Google Drive! URL: ${driveFileUrl}`);
+              console.log(`[Google Drive Upload] Successfully uploaded ${safeName} to folder [${targetFolderId}]! URL: ${driveFileUrl}`);
             }
           }
         } catch (err) {
@@ -531,10 +539,10 @@ export async function handleApiRequest(req, res) {
         success: true,
         filename: safeName,
         url: `/uploads/${safeName}`,
-        driveUrl: driveFileUrl || GOOGLE_DRIVE_FOLDER_URL,
+        driveUrl: driveFileUrl || `https://drive.google.com/drive/folders/${targetFolderId}`,
         driveFileId,
         driveSyncStatus,
-        driveFolderUrl: GOOGLE_DRIVE_FOLDER_URL,
+        folderId: targetFolderId,
       });
       return true;
     } catch (err) {
