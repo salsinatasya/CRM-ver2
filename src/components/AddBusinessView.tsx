@@ -45,7 +45,7 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     submissionDate: initialData?.submissionDate || '30 Oct 2026',
     kitType: (initialData?.kitType === 'Mono + MC' ? 'Mono + MC' : initialData?.kitType === 'MONO' || initialData?.kitType === 'Mono' ? 'Mono' : 'MC') as 'MC' | 'Mono' | 'Mono + MC',
     targetHours: initialData?.hours || 8,
-    kitQuantity: 1,
+    kitQuantity: initialData?.kitQuantity !== undefined && initialData?.kitQuantity !== null ? initialData.kitQuantity : 1,
     // Rates: support single rate and split mono + mc rates
     rate: initialData?.rate ? initialData.rate : '$6.00',
     monoRate: defaultMono,
@@ -81,6 +81,14 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     bankProof: initialData?.bankProofPreviewUrl || '',
     idDoc: initialData?.idCardPreviewUrl || '',
   });
+  const [driveLinks, setDriveLinks] = useState<{ [key: string]: string }>({
+    bankProof: initialData?.bankProofLink || '',
+    idDoc: initialData?.idCardLink || '',
+  });
+  const [isUploading, setIsUploading] = useState<{ [key: string]: boolean }>({
+    bankProof: false,
+    idDoc: false,
+  });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
@@ -107,15 +115,43 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
       setFilePreviews((prev) => ({ ...prev, [key]: '' }));
     }
 
-    // Also persist uploaded file to backend
+    setIsUploading((prev) => ({ ...prev, [key]: true }));
+
+    // Persist uploaded file to backend & forward to Google Drive
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const base64Data = reader.result as string;
-      fetch('/api/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: file.name, base64Data }),
-      }).catch((e) => console.log('Backend upload queued locally:', e));
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            base64Data,
+            mimeType: file.type,
+            businessName: formData.name || 'Merchant',
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.filename) {
+            setUploadedFiles((prev) => ({
+              ...prev,
+              [key]: data.filename,
+            }));
+          }
+          if (data.driveUrl) {
+            setDriveLinks((prev) => ({
+              ...prev,
+              [key]: data.driveUrl,
+            }));
+          }
+        }
+      } catch (e) {
+        console.log('Upload to backend / Drive failed:', e);
+      } finally {
+        setIsUploading((prev) => ({ ...prev, [key]: false }));
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -124,6 +160,7 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
     e.stopPropagation();
     setUploadedFiles((prev) => ({ ...prev, [key]: '' }));
     setFilePreviews((prev) => ({ ...prev, [key]: '' }));
+    setDriveLinks((prev) => ({ ...prev, [key]: '' }));
     if (key === 'bankProof' && bankProofInputRef.current) bankProofInputRef.current.value = '';
     if (key === 'idDoc' && idDocInputRef.current) idDocInputRef.current.value = '';
   };
@@ -350,6 +387,7 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
       submissionDate: formData.submissionDate || '30 Oct 2026',
       hours: Number(formData.targetHours) || 8,
       kitType: formData.kitType as any,
+      kitQuantity: Number(formData.kitQuantity) || 1,
       rate: computedRate,
       city: formData.city || '—',
       postalCode: formData.postalCode,
@@ -362,11 +400,12 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
       accountType: formData.accountType,
       idType: formData.idType,
       idNumber: formData.idNumber,
-      idCardLink: initialData?.idCardLink || GOOGLE_DRIVE_FOLDER_URL,
+      idCardLink: driveLinks.idDoc || initialData?.idCardLink || GOOGLE_DRIVE_FOLDER_URL,
       idCardFileName: uploadedFiles.idDoc || undefined,
       idCardPreviewUrl: filePreviews.idDoc || undefined,
       bankProofFileName: uploadedFiles.bankProof || undefined,
       bankProofPreviewUrl: filePreviews.bankProof || undefined,
+      bankProofLink: driveLinks.bankProof || undefined,
       npwp: formData.npwp,
     };
 
@@ -968,15 +1007,29 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
                       <p className="text-[13px] font-semibold text-[#2f173f] truncate">
                         {uploadedFiles.bankProof}
                       </p>
-                      <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                      {isUploading.bankProof ? (
+                        <span className="text-[10px] text-amber-600 font-medium">Mengunggah...</span>
+                      ) : (
+                        <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => bankProofInputRef.current?.click()}
-                      className="text-[11px] text-[#904bbb] hover:underline font-medium text-left cursor-pointer w-fit"
-                    >
-                      Pilih file lain
-                    </button>
+                    <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => bankProofInputRef.current?.click()}
+                        className="text-[11px] text-[#904bbb] hover:underline font-medium text-left cursor-pointer"
+                      >
+                        Pilih file lain
+                      </button>
+                      <a
+                        href={driveLinks.bankProof || GOOGLE_DRIVE_FOLDER_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-emerald-700 hover:text-emerald-800 hover:underline font-semibold flex items-center gap-1"
+                      >
+                        Buka di Google Drive ↗
+                      </a>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -1192,15 +1245,29 @@ export const AddBusinessView: React.FC<AddBusinessViewProps> = ({
                       <p className="text-[13px] font-semibold text-[#2f173f] truncate">
                         {uploadedFiles.idDoc}
                       </p>
-                      <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                      {isUploading.idDoc ? (
+                        <span className="text-[10px] text-amber-600 font-medium">Mengunggah...</span>
+                      ) : (
+                        <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => idDocInputRef.current?.click()}
-                      className="text-[11px] text-[#904bbb] hover:underline font-medium text-left cursor-pointer w-fit"
-                    >
-                      Pilih file lain
-                    </button>
+                    <div className="flex items-center gap-3 mt-0.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => idDocInputRef.current?.click()}
+                        className="text-[11px] text-[#904bbb] hover:underline font-medium text-left cursor-pointer"
+                      >
+                        Pilih file lain
+                      </button>
+                      <a
+                        href={driveLinks.idDoc || GOOGLE_DRIVE_FOLDER_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-emerald-700 hover:text-emerald-800 hover:underline font-semibold flex items-center gap-1"
+                      >
+                        Buka di Google Drive ↗
+                      </a>
+                    </div>
                   </div>
                 </div>
                 <button

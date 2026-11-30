@@ -123,11 +123,15 @@ export function businessToSheetRow(b: Business): string[] {
   cleanPhone = cleanPhone.replace('+62', '').replace(/[\s-]/g, '').trim();
   if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.substring(1);
 
+  const qty = (b.kitQuantity !== undefined && b.kitQuantity !== null)
+    ? String(b.kitQuantity)
+    : '1';
+
   return [
     b.name || '',
     b.submissionDate || new Date().toLocaleDateString('en-GB'),
     b.kitType || 'MC',
-    '1',
+    qty,
     b.rate || '$6.00',
     b.hours ? String(b.hours) : '8',
     'PIC',

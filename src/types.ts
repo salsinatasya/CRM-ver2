@@ -28,6 +28,7 @@ export interface Business {
   idCardPreviewUrl?: string;
   bankProofFileName?: string;
   bankProofPreviewUrl?: string;
+  bankProofLink?: string;
   npwp?: string;
   agreementFile?: string;
   agreementTitle?: string;

@@ -70,11 +70,15 @@ export function businessToSheetRow(b) {
   cleanPhone = cleanPhone.replace('+62', '').replace(/[\s-]/g, '').trim();
   if (cleanPhone.startsWith('0')) cleanPhone = cleanPhone.substring(1);
 
+  const qty = b.kitQuantity !== undefined && b.kitQuantity !== null && b.kitQuantity !== ''
+    ? String(b.kitQuantity)
+    : '1';
+
   return [
     b.name || '',
     b.submissionDate || new Date().toLocaleDateString('en-GB'),
     b.kitType || 'MC',
-    '1',
+    qty,
     b.rate || '$6.00',
     b.hours ? String(b.hours) : '8',
     b.title || 'PIC',
@@ -125,20 +129,44 @@ export async function appendToGoogleSheet(business) {
 
   if (webhookUrl) {
     try {
+      // Check if local uploaded files exist to forward to Google Drive
+      let idDocBase64 = '';
+      let idDocName = business.idCardFileName || '';
+      if (business.idCardFileName) {
+        const localPath = path.join(__dirname, 'uploads', business.idCardFileName);
+        if (fs.existsSync(localPath)) {
+          idDocBase64 = fs.readFileSync(localPath, 'base64');
+        }
+      }
+
+      let bankProofBase64 = '';
+      let bankProofName = business.bankProofFileName || '';
+      if (business.bankProofFileName) {
+        const localPath = path.join(__dirname, 'uploads', business.bankProofFileName);
+        if (fs.existsSync(localPath)) {
+          bankProofBase64 = fs.readFileSync(localPath, 'base64');
+        }
+      }
+
       const res = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'save_business',
           sdr: targetTab,
           targetTab: targetTab,
           sdrFullName: business.sdr,
           row: row,
           business: business,
+          idDocName,
+          idDocBase64,
+          bankProofName,
+          bankProofBase64,
         }),
       });
       logEntry.syncedToGoogle = true;
-      logEntry.message = `Successfully appended to Google Sheet tab [${targetTab}] via webhook.`;
-      console.log(`[Backend Sheet Sync] Appended "${business.name}" to tab [${targetTab}]`);
+      logEntry.message = `Successfully appended to Google Sheet tab [${targetTab}] and synced files to Google Drive.`;
+      console.log(`[Backend Sheet Sync] Appended "${business.name}" to tab [${targetTab}] and synced files to Drive.`);
     } catch (err) {
       logEntry.message = `Webhook call failed: ${err.message}`;
       console.error(`[Backend Sheet Sync Error]`, err);

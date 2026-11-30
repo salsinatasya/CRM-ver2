@@ -418,11 +418,11 @@ export async function handleApiRequest(req, res) {
     }
   }
 
-  // POST /api/upload - Handle file upload (Base64 data or multipart)
+  // POST /api/upload - Handle file upload (Base64 data or multipart) and forward to Google Drive
   if (pathname === '/api/upload' && method === 'POST') {
     try {
       const body = await parseRequestBody(req);
-      const { filename, base64Data } = body;
+      const { filename, base64Data, mimeType, businessName } = body;
 
       if (!filename || !base64Data) {
         sendJson(res, 400, { error: 'filename and base64Data are required' });
@@ -437,10 +437,55 @@ export async function handleApiRequest(req, res) {
       const destPath = path.join(UPLOADS_DIR, safeName);
       fs.writeFileSync(destPath, buffer);
 
+      let driveFileUrl = '';
+      let driveFileId = '';
+      let driveSyncStatus = 'local_saved';
+
+      // Forward to Google Apps Script Webhook if configured
+      let webhookUrl = '';
+      try {
+        const configPath = path.join(__dirname, 'config.json');
+        if (fs.existsSync(configPath)) {
+          const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+          if (config.webhookUrl) webhookUrl = config.webhookUrl;
+        }
+      } catch (e) {}
+
+      if (webhookUrl) {
+        try {
+          const driveRes = await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'upload',
+              folderId: '1-7OgiIGspNru-Vf7QyhnFtG6lOovh7JM',
+              filename: safeName,
+              base64Data: cleaned,
+              mimeType: mimeType || 'image/jpeg',
+              businessName: businessName || '',
+            }),
+          });
+          if (driveRes.ok) {
+            const driveData = await driveRes.json();
+            if (driveData.success) {
+              driveFileUrl = driveData.fileUrl || driveData.downloadUrl || '';
+              driveFileId = driveData.fileId || '';
+              driveSyncStatus = 'synced_to_drive';
+              console.log(`[Google Drive Upload] Successfully uploaded ${safeName} to Google Drive! URL: ${driveFileUrl}`);
+            }
+          }
+        } catch (err) {
+          console.warn(`[Google Drive Upload Warning] Webhook upload failed, fallback to local:`, err.message);
+        }
+      }
+
       sendJson(res, 200, {
         success: true,
         filename: safeName,
         url: `/uploads/${safeName}`,
+        driveUrl: driveFileUrl || GOOGLE_DRIVE_FOLDER_URL,
+        driveFileId,
+        driveSyncStatus,
         driveFolderUrl: GOOGLE_DRIVE_FOLDER_URL,
       });
       return true;
